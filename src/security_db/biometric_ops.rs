@@ -1,5 +1,6 @@
 use std::path::Path;
 
+#[cfg(target_os = "windows")]
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
@@ -31,7 +32,9 @@ const BIOMETRIC_KEY_IDS: [&str; 4] = [
     KEY_ID_WRAPPING_KEY,
 ];
 
+#[cfg(target_os = "windows")]
 const HKDF_SALT: &[u8] = b"assistant-vault-v1";
+#[cfg(target_os = "windows")]
 const HKDF_INFO: &[u8] = b"aes-256-gcm-key";
 
 const BIOMETRIC_CIPHER: CipherAlgorithm = CipherAlgorithm::Aes256Gcm;
@@ -46,6 +49,7 @@ fn audit_failure(state: &SecurityDbState, reason: &'static str) {
     state.record_locked_event(AuditEvent::BiometricFailed, Some(reason));
 }
 
+#[cfg(target_os = "windows")]
 fn derive_wrapping_key_from_signature(signature: &[u8]) -> Result<[u8; 32], VaultError> {
     let hk = Hkdf::<Sha256>::new(Some(HKDF_SALT), signature);
     let mut key = [0u8; 32];
@@ -54,6 +58,7 @@ fn derive_wrapping_key_from_signature(signature: &[u8]) -> Result<[u8; 32], Vaul
     Ok(key)
 }
 
+#[cfg(target_os = "windows")]
 fn compute_signature_hash(signature: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(signature);
