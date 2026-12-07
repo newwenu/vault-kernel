@@ -73,10 +73,16 @@ fn deserialize_rejects_unknown_cipher() {
 
 #[test]
 fn get_conf_path_uses_vault_config_file() {
-    let dir = VaultConf::get_conf_dir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    assistant_config::paths::install(assistant_config::paths::Roots::new(
+        data.clone(),
+        dir.path().join("config"),
+    ));
+    let conf_dir = VaultConf::get_conf_dir().unwrap();
     let path = VaultConf::get_conf_path().unwrap();
-    assert!(dir.to_string_lossy().contains("com.assistant"));
-    assert!(path.starts_with(&dir));
+    assert_eq!(conf_dir, data.join("security"));
+    assert!(path.starts_with(&conf_dir));
     assert!(path.to_string_lossy().ends_with("vault-config.json"));
 }
 

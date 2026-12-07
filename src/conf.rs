@@ -1,5 +1,4 @@
 use assistant_config::conf_group::{ConfGroup, LoadPolicy};
-use assistant_config::constant::APP_IDENTIFIER;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -157,12 +156,12 @@ impl ConfGroup for VaultConf {
     /// 配置文件落在安全域目录 `<data>/security/`，与分区其它落点同目录：
     /// 条目的首段必须等于分区首段（`SectionRegistry::register` 校验），因此不能再放配置基根。
     ///
+    /// 数据基根由启动构造点注入（`assistant_config::paths`），库侧不自算系统目录。
+    ///
     /// 旧位置 `<config>/vault-config.json` 不迁移：留在盘上即视为未登记余量（不做搬家）。
     fn get_conf_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
-        let data = dirs::data_dir()
-            .ok_or("Cannot determine data directory")?
-            .join(APP_IDENTIFIER);
-        Ok(data.join(crate::storage_section::SEGMENT))
+        let data = assistant_config::paths::require()?;
+        Ok(data.data().join(crate::storage_section::SEGMENT))
     }
 
     /// 若同目录存在 `config.json`（历史布局），从其接管 vault 字段；新位置
