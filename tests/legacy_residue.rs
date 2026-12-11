@@ -29,7 +29,7 @@ fn relative_to(path: &Path, root: &Path) -> String {
 const SCAN_DIRS: [&str; 3] = [
     "crates/assistant-vault/src",
     "crates/assistant-crypto/src",
-    "src/cmd/vault",
+    "src/features/vault/cmds",
 ];
 
 const V1_SYMBOLS: [&str; 4] = [

@@ -32,7 +32,7 @@ const SCAN_DIRS: [&str; 4] = [
     "crates/assistant-vault/src",
     "crates/assistant-crypto/src",
     "crates/assistant-security/src",
-    "src/cmd/vault",
+    "src/features/vault/cmds",
 ];
 
 const LOG_MACROS: [&str; 5] = ["info!", "warn!", "error!", "debug!", "trace!"];

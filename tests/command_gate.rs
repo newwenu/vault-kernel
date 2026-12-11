@@ -23,7 +23,7 @@ fn src_root() -> PathBuf {
 }
 
 fn vault_source_files() -> Vec<PathBuf> {
-    let dir = src_root().join("cmd").join("vault");
+    let dir = src_root().join("features").join("vault").join("cmds");
     let mut files: Vec<PathBuf> = fs::read_dir(&dir)
         .expect("vault command source directory is readable")
         .map(|entry| {
@@ -232,7 +232,7 @@ fn vault_commands_declare_precondition_in_place() {
     let commands = collected_commands();
     assert!(
         commands.len() >= 65,
-        "vault command definitions are discoverable from cmd/vault sources (found {})",
+        "vault command definitions are discoverable from features/vault/cmds sources (found {})",
         commands.len()
     );
     let missing: Vec<String> = commands
