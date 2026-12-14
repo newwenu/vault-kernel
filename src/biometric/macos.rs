@@ -17,13 +17,20 @@ use security_framework_sys::base::{errSecDuplicateItem, errSecSuccess};
 
 pub struct TouchIdKeyStore;
 
-const SERVICE_NAME: &str = "assistant-vault-biometric";
+/// 钥匙串命名空间名由应用标识符派生（I100c R3）：发布构建派生值与
+/// `assistant-vault-biometric` 逐字一致，测试实例落独立钥匙串条目。
+fn service_name() -> String {
+    format!(
+        "{}-vault-biometric",
+        assistant_config::constant::APP_IDENTIFIER
+    )
+}
 
 fn item_search_options() -> ItemSearchOptions {
     let mut options = ItemSearchOptions::new();
     options
         .class(ItemClass::generic_password())
-        .service(SERVICE_NAME);
+        .service(&service_name());
     options
 }
 
@@ -74,7 +81,7 @@ impl BiometricKeyStore for TouchIdKeyStore {
             }
         }
 
-        let cf_service = CFString::new(SERVICE_NAME);
+        let cf_service = CFString::new(&service_name());
         let cf_account = CFString::new(key_id);
         let cf_data = CFData::from_buffer(data);
         let cf_synchronizable = CFBoolean::from(false);
@@ -175,7 +182,7 @@ impl BiometricKeyStore for TouchIdKeyStore {
             }
         }
 
-        let cf_service = CFString::new(SERVICE_NAME);
+        let cf_service = CFString::new(&service_name());
         let cf_account = CFString::new(key_id);
         let cf_data = CFData::from_buffer(data);
         let cf_synchronizable = CFBoolean::from(false);

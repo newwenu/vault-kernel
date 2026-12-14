@@ -23,8 +23,15 @@ const RPC_E_CHANGED_MODE: HRESULT = HRESULT(0x80010106u32 as i32);
 
 pub struct WindowsHelloKeyStore;
 
-const SERVICE_NAME: &str = "assistant-vault-biometric";
-const KEYRING_SERVICE: &str = "assistant-vault-biometric";
+/// 生物识别命名空间名由应用标识符派生（I100c R3）：发布构建派生值与
+/// `assistant-vault-biometric` 逐字一致，测试实例落独立命名空间
+/// （Windows Hello 凭据名与密钥链 service 名共用该派生值）。
+fn service_name() -> String {
+    format!(
+        "{}-vault-biometric",
+        assistant_config::constant::APP_IDENTIFIER
+    )
+}
 
 struct WinRtGuard {
     owned: bool,
@@ -91,7 +98,7 @@ fn is_not_found_error(e: &windows::core::Error) -> bool {
 }
 
 fn credential_name(key_id: &str) -> HSTRING {
-    HSTRING::from(format!("{SERVICE_NAME}:{key_id}").as_str())
+    HSTRING::from(format!("{}:{key_id}", service_name()).as_str())
 }
 
 fn get_credential_status(
@@ -107,7 +114,7 @@ fn get_operation_status(
 }
 
 fn keyring_entry(key_id: &str) -> Result<keyring::Entry, VaultError> {
-    keyring::Entry::new(KEYRING_SERVICE, key_id)
+    keyring::Entry::new(&service_name(), key_id)
         .map_err(|e| VaultError::BiometricFailed(format!("keyring entry: {e}")))
 }
 
