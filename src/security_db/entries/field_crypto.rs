@@ -7,7 +7,6 @@ use crate::types::{CustomFieldInput, VaultError};
 pub(crate) const FIELD_PASSWORD: &str = "password";
 pub(crate) const FIELD_NOTES: &str = "notes";
 pub(crate) const FIELD_TOTP: &str = "totp";
-pub(crate) const FIELD_SSH_PRIVATE_KEY: &str = "ssh-private-key";
 
 fn custom_field_name(name: &str) -> String {
     format!("custom:{}", name)

@@ -6,8 +6,7 @@ use assistant_crypto::vault_crypto::types::{SecureString, VaultPlaintext};
 use assistant_crypto::vault_crypto::{decrypt_field, derive_entry_key};
 
 use super::entries::field_crypto::{
-    decrypt_custom_fields, decrypt_opt, FIELD_NOTES, FIELD_PASSWORD, FIELD_SSH_PRIVATE_KEY,
-    FIELD_TOTP,
+    decrypt_custom_fields, decrypt_opt, FIELD_NOTES, FIELD_PASSWORD, FIELD_TOTP,
 };
 use super::SecurityDbState;
 
@@ -95,7 +94,7 @@ impl SecurityDbState {
                 .map_err(|e| map_row_error(id, e))?;
             let encrypted = encrypted.ok_or_else(|| VaultError::NotFound(id.to_string()))?;
             let entry_key = derive_entry_key(dek, id);
-            let aad = field_aad(id, FIELD_SSH_PRIVATE_KEY);
+            let aad = field_aad(id, FIELD_PASSWORD);
             decrypt_field(&entry_key, &encrypted, &aad).map_err(|_| VaultError::EntryCorrupted(id.to_string()))
         })
     }

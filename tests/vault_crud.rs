@@ -475,3 +475,66 @@ fn purge_deleted_removes_only_soft_deleted_entries() {
 
     cleanup(&path);
 }
+
+#[cfg(feature = "slow-tests")]
+#[test]
+fn ssh_key_entry_decrypts_private_key_from_password_slot() {
+    let path = temp_db_path();
+    let db = init_vault(&path, STRONG_PW);
+
+    let private_key =
+        "-----BEGIN OPENSSH PRIVATE KEY-----\nsynthetic\n-----END OPENSSH PRIVATE KEY-----";
+    let ssh_id = db
+        .create_entry(
+            VaultEntryCreate {
+                category: VaultCategory::SshKey,
+                title: "Fixture Key".to_string(),
+                username: None,
+                url: None,
+                password: Some(private_key.to_string()),
+                notes: None,
+                totp: None,
+                tags: vec![],
+                custom_fields: vec![],
+                is_favorite: false,
+            },
+            CipherAlgorithm::Aes256Gcm,
+        )
+        .unwrap();
+
+    let decrypted = db.decrypt_ssh_private_key(&ssh_id).unwrap();
+    assert_eq!(
+        std::str::from_utf8(decrypted.expose()).unwrap(),
+        private_key,
+        "sshKey 条目写入口令槽的私钥必须能按同一字段 AAD 解密"
+    );
+
+    let login_id = db
+        .create_entry(
+            VaultEntryCreate {
+                category: VaultCategory::Login,
+                title: "Login".to_string(),
+                username: None,
+                url: None,
+                password: Some("login_password".to_string()),
+                notes: None,
+                totp: None,
+                tags: vec![],
+                custom_fields: vec![],
+                is_favorite: false,
+            },
+            CipherAlgorithm::Aes256Gcm,
+        )
+        .unwrap();
+
+    assert!(matches!(
+        db.decrypt_ssh_private_key(&login_id),
+        Err(VaultError::NotFound(_))
+    ));
+    assert!(matches!(
+        db.decrypt_ssh_private_key("nonexistent-id"),
+        Err(VaultError::NotFound(_))
+    ));
+
+    cleanup(&path);
+}
