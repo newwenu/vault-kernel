@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use assistant_testkit::TestScope;
 use assistant_vault::security_db::{SQLCIPHER_HARDENING_PRAGMAS, SQLCIPHER_PRAGMAS};
 use rusqlite::Connection;
 
@@ -15,19 +16,19 @@ fn open_with(path: &Path, key: &[u8; 32], extra_pragmas: &str) -> Connection {
 
 #[test]
 fn sqlcipher_kdf_iter_one_is_noop() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
 
-    let a = open_with(&dir.path().join("a.db"), &KEY, "PRAGMA kdf_iter = 1;");
+    let a = open_with(&dir.join("a.db"), &KEY, "PRAGMA kdf_iter = 1;");
     a.execute("CREATE TABLE t(v INTEGER)", []).unwrap();
     drop(a);
 
-    let b = open_with(&dir.path().join("b.db"), &KEY, "PRAGMA kdf_iter = 256000;");
+    let b = open_with(&dir.join("b.db"), &KEY, "PRAGMA kdf_iter = 256000;");
     b.execute("CREATE TABLE t(v INTEGER)", []).unwrap();
     drop(b);
 
     let key_hex = hex::encode(KEY);
 
-    let ca = Connection::open(dir.path().join("a.db")).unwrap();
+    let ca = Connection::open(dir.join("a.db")).unwrap();
     ca.execute_batch(&format!("PRAGMA key = \"x'{key_hex}'\";"))
         .unwrap();
     assert!(
@@ -37,7 +38,7 @@ fn sqlcipher_kdf_iter_one_is_noop() {
         "raw key 下 kdf_iter=1 必须与默认写入可互开"
     );
 
-    let cb = Connection::open(dir.path().join("b.db")).unwrap();
+    let cb = Connection::open(dir.join("b.db")).unwrap();
     cb.execute_batch(&format!(
         "PRAGMA key = \"x'{key_hex}'\"; PRAGMA kdf_iter = 1;"
     ))
@@ -52,9 +53,9 @@ fn sqlcipher_kdf_iter_one_is_noop() {
 
 #[test]
 fn hardening_pragmas_are_supported_and_effective() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let key_hex = hex::encode(KEY);
-    let conn = Connection::open(dir.path().join("h.db")).unwrap();
+    let conn = Connection::open(dir.join("h.db")).unwrap();
     conn.execute_batch(&format!(
         "PRAGMA key = \"x'{key_hex}'\"; {SQLCIPHER_HARDENING_PRAGMAS}"
     ))

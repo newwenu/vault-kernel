@@ -422,17 +422,19 @@ impl VaultStorageSection {
 mod tests {
     use super::*;
 
-    fn section() -> (VaultStorageSection, tempfile::TempDir) {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let db = dir.path().join("security").join("security.db");
+    use assistant_testkit::{TestScope, WithDir};
+
+    fn section() -> WithDir<VaultStorageSection> {
+        let scope = TestScope::with_label("vault-section");
+        let db = scope.join("security").join("security.db");
         let state = SecurityDbState::new(&db.to_string_lossy());
         let section = VaultStorageSection::new(
             state,
-            dir.path().join("repo"),
-            dir.path().join("recovery"),
-            dir.path().join("security").join(CONF_FILE),
+            scope.join("repo"),
+            scope.join("recovery"),
+            scope.join("security").join(CONF_FILE),
         );
-        (section, dir)
+        scope.with(section)
     }
 
     #[test]
@@ -461,7 +463,7 @@ mod tests {
 
     #[test]
     fn unknown_key_is_not_claimed() {
-        let (section, _dir) = section();
+        let section = section();
         assert!(section.stats("security/elsewhere").is_none());
         assert!(section.eligibility("security/elsewhere", None).is_none());
         assert!(section.policy("security/elsewhere").is_none());
@@ -472,7 +474,7 @@ mod tests {
 
     #[test]
     fn clone_shares_policy_state() {
-        let (section, _dir) = section();
+        let section = section();
         let clone = section.clone();
         clone.state.set_audit_retention_days(7);
         assert_eq!(section.state.audit_retention_days(), 7);
@@ -481,7 +483,7 @@ mod tests {
 
     #[test]
     fn missing_entries_are_zero_stats_and_locked_repo_is_still_observed() {
-        let (section, _dir) = section();
+        let section = section();
         assert_eq!(section.stats(KEY_RECOVERY), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_DB), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_CONF), Some(Ok(VaultStats::default())));
@@ -495,8 +497,8 @@ mod tests {
 
     #[test]
     fn locked_repo_still_reports_size() {
-        let (section, dir) = section();
-        let repo = dir.path().join("repo");
+        let section = section();
+        let repo = section.path().join("repo");
         std::fs::create_dir_all(repo.join("nested")).expect("repo dir");
         std::fs::write(repo.join("nested/blob.bin"), vec![0u8; 2048]).expect("write blob");
         assert!(section.state.is_locked(), "默认无会话即锁定态");
@@ -515,7 +517,7 @@ mod tests {
 
     #[test]
     fn backups_over_limit_are_eligible() {
-        let (section, _dir) = section();
+        let section = section();
         let over = VaultStats {
             count: MAX_BACKUPS as u64 + 1,
             ..VaultStats::default()
@@ -536,7 +538,7 @@ mod tests {
 
     #[test]
     fn only_backups_offer_a_manual_action() {
-        let (section, _dir) = section();
+        let section = section();
         assert_eq!(section.reclaim_actions().len(), 1);
         assert_eq!(section.reclaim_actions()[0], VaultAction::PruneToLimit);
         assert!(section

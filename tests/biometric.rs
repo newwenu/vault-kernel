@@ -9,7 +9,7 @@ use assistant_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultP
 use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::security_db::SecurityDbState;
 use assistant_vault::vault_file::VaultFileManager;
-use common::{cleanup, repo_for, temp_db_path, TempDbDir, STRONG_PW};
+use common::{cleanup, repo_for, temp_db_path, TempPath, STRONG_PW};
 use sha2::{Digest, Sha256};
 
 const KEY_ID_PAYLOAD: &str = "vault-payload";
@@ -99,7 +99,7 @@ impl BiometricKeyStore for MockStore {
     }
 }
 
-fn setup() -> (TempDbDir, SecurityDbState, VaultFileManager) {
+fn setup() -> (TempPath, SecurityDbState, VaultFileManager) {
     let path = temp_db_path();
     let db = SecurityDbState::new(path.to_str().unwrap());
     let repo = repo_for(&path);

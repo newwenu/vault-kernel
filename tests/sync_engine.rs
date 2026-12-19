@@ -11,6 +11,7 @@ use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_sync::types::{
     ConflictResolution, Readyness, SyncError, SyncResult, UnreadableReason,
 };
+use assistant_testkit::TestScope;
 use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::dto::{VaultErrorCode, VaultErrorDto};
 use assistant_vault::security_db::SecurityDbState;
@@ -22,10 +23,10 @@ use sync_common::{
 
 #[test]
 fn import_from_repo_inserts_then_updates_newer_remote_revision() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(
         &engine,
@@ -56,10 +57,10 @@ fn import_from_repo_inserts_then_updates_newer_remote_revision() {
 
 #[test]
 fn import_reports_removed_ids_without_touching_local_data() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     let local = db
         .create_entry_tx(
@@ -84,10 +85,10 @@ fn import_reports_removed_ids_without_touching_local_data() {
 #[test]
 fn history_list_and_restore_revert_entry_to_old_commit() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("e1", "First", 1, 1_000)]);
     engine.init(&db).unwrap();
@@ -116,12 +117,12 @@ fn history_list_and_restore_revert_entry_to_old_commit() {
 #[test]
 fn conflict_preview_decrypts_both_sides_and_blocks_history_restore() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(&source, &db, &[snapshot("e1", "Base", 1, 1_000)]);
     source.init(&db).unwrap();
     source
@@ -129,7 +130,7 @@ fn conflict_preview_decrypts_both_sides_and_blocks_history_restore() {
         .unwrap();
     source.finalize("vault: base").unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     write_remote(&target, &db, &[snapshot("e1", "Remote side", 2, 2_000)]);
     commit_repo(&target, "vault: update e1");
@@ -177,10 +178,10 @@ fn conflict_preview_decrypts_both_sides_and_blocks_history_restore() {
 #[test]
 fn t_s7_history_preview_after_rotate_reports_history_dek_unavailable() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("e1", "First", 1, 1_000)]);
     engine.init(&db).unwrap();
@@ -237,12 +238,12 @@ impl BiometricKeyStore for NoKeyStore {
 #[test]
 fn history_restore_rejects_version_encrypted_with_other_master_key() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let other_db_path = temp_db_path();
     let db = open_db(&db_path);
     let other_db = open_db_with_password(&other_db_path, OTHER_PASSWORD);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("e1", "First", 1, 1_000)]);
     engine.init(&db).unwrap();
@@ -271,10 +272,10 @@ fn history_restore_rejects_version_encrypted_with_other_master_key() {
 
 #[test]
 fn import_aborts_when_vault_meta_tampered() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("e1", "First", 1, 1_000)]);
 
@@ -296,12 +297,12 @@ fn import_aborts_when_vault_meta_tampered() {
 #[test]
 fn pull_aborts_when_vault_meta_integrity_broken() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(&source, &db, &[snapshot("e1", "First", 1, 1_000)]);
     source.init(&db).unwrap();
     source
@@ -312,7 +313,7 @@ fn pull_aborts_when_vault_meta_integrity_broken() {
         .push(None, None)
         .unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
 
     let meta_path = target.vault_file_manager().vault_dir().join(".vault-meta");
@@ -330,10 +331,10 @@ fn pull_aborts_when_vault_meta_integrity_broken() {
 
 #[test]
 fn import_skips_entry_deleted_locally() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("e1", "Remote", 1, 1_000)]);
     engine.import_from_repo(&db, &[]).unwrap();
@@ -350,10 +351,10 @@ fn import_skips_entry_deleted_locally() {
 
 #[test]
 fn purge_removes_entry_files_before_db_rows_so_entries_never_resurrect() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     write_remote(&engine, &db, &[snapshot("p1", "Purge me", 1, 1_000)]);
     engine.import_from_repo(&db, &[]).unwrap();
@@ -388,12 +389,12 @@ fn purge_removes_entry_files_before_db_rows_so_entries_never_resurrect() {
 #[test]
 fn pull_stages_all_removals_then_cancel_keeps_db_and_confirm_soft_deletes() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(
         &source,
         &db,
@@ -411,7 +412,7 @@ fn pull_stages_all_removals_then_cancel_keeps_db_and_confirm_soft_deletes() {
         .push(None, None)
         .unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     target.import_from_repo(&db, &[]).unwrap();
     assert_eq!(db.list_entry_ids(false).unwrap().len(), 2);
@@ -480,12 +481,12 @@ fn pull_stages_all_removals_then_cancel_keeps_db_and_confirm_soft_deletes() {
 #[test]
 fn unreadable_entry_reported_by_pull_and_sync_now_without_overwriting() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(
         &source,
         &db,
@@ -503,7 +504,7 @@ fn unreadable_entry_reported_by_pull_and_sync_now_without_overwriting() {
         .push(None, None)
         .unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     target.import_from_repo(&db, &[]).unwrap();
 
@@ -554,15 +555,15 @@ fn unreadable_entry_reported_by_pull_and_sync_now_without_overwriting() {
 #[test]
 fn pull_reports_key_mismatch_and_keeps_remote_ciphertext() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
     let other_path = temp_db_path();
     let other = open_db_with_password(&other_path, OTHER_PASSWORD);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(&source, &other, &[snapshot("e1", "First", 1, 1_000)]);
     source.init(&other).unwrap();
     source
@@ -573,7 +574,7 @@ fn pull_reports_key_mismatch_and_keeps_remote_ciphertext() {
         .push(None, None)
         .unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     let entry_path = target
         .vault_file_manager()
@@ -624,10 +625,10 @@ fn stage_conflict(dir: &Path, db: &SecurityDbState) -> SyncEngine {
 #[test]
 fn resolved_use_remote_does_not_regress_on_next_sync() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let source = stage_conflict(dir.path(), &db);
+    let source = stage_conflict(&dir, &db);
 
     source
         .resolve_conflict(&db, "entries/e1.enc", ConflictResolution::UseRemote, None)
@@ -661,10 +662,10 @@ fn resolved_use_remote_does_not_regress_on_next_sync() {
 #[test]
 fn resolved_merge_both_creates_remote_copy_entry() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let source = stage_conflict(dir.path(), &db);
+    let source = stage_conflict(&dir, &db);
 
     source
         .resolve_conflict(
@@ -687,15 +688,15 @@ fn resolved_merge_both_creates_remote_copy_entry() {
 #[test]
 fn conflict_preview_reports_only_the_undecryptable_side() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
 
     let other_path = temp_db_path();
     let other = open_db_with_password(&other_path, OTHER_PASSWORD);
 
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
     write_remote(&source, &db, &[snapshot("e1", "Base", 1, 1_000)]);
     source.init(&db).unwrap();
     source
@@ -703,7 +704,7 @@ fn conflict_preview_reports_only_the_undecryptable_side() {
         .unwrap();
     source.finalize("vault: base").unwrap();
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     let other_dek = other.get_dek().unwrap();
     target
@@ -734,10 +735,10 @@ fn conflict_preview_reports_only_the_undecryptable_side() {
 #[test]
 fn export_skips_unchanged_entries_after_master_password_change() {
     let _rekey = sync_common::rekey_guard();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     let created = db
         .create_entry_tx(local_entry("Rekey"), CipherAlgorithm::Aes256Gcm, |_, _| {
@@ -774,11 +775,11 @@ fn export_skips_unchanged_entries_after_master_password_change() {
 #[test]
 fn push_bootstraps_upstream_and_commits_dirty_changes() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
-    let remote = bare_repo(dir.path());
+    let dir = TestScope::new();
+    let remote = bare_repo(&dir);
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let source = engine(&dir.path().join("source"));
+    let source = engine(&dir.join("source"));
 
     let created = db
         .create_entry_tx(local_entry("Pushed"), CipherAlgorithm::Aes256Gcm, |_, _| {
@@ -804,7 +805,7 @@ fn push_bootstraps_upstream_and_commits_dirty_changes() {
         "push must bootstrap the upstream branch on first use"
     );
 
-    let target = engine(&dir.path().join("target"));
+    let target = engine(&dir.join("target"));
     target.clone_repo(remote.to_str().unwrap()).unwrap();
     assert_eq!(
         target.vault_file_manager().list_entry_files().unwrap(),
@@ -816,10 +817,10 @@ fn push_bootstraps_upstream_and_commits_dirty_changes() {
 
 #[test]
 fn sync_now_without_remote_commits_local_changes() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
 
     let created = db
         .create_entry_tx(
@@ -849,14 +850,14 @@ fn sync_now_without_remote_commits_local_changes() {
 #[test]
 fn pull_failure_is_not_conflict() {
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = temp_db_path();
     let db = open_db(&db_path);
-    let engine = engine(dir.path());
+    let engine = engine(&dir);
     sync_common::seed_meta(&engine, &db);
     engine.init(&db).unwrap();
 
-    let missing = dir.path().join("missing.git");
+    let missing = dir.join("missing.git");
     engine
         .ensure_remote("origin", missing.to_str().unwrap())
         .unwrap();

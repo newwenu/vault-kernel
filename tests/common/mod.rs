@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
+use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::security_db::SecurityDbState;
 use assistant_vault::types::VaultError;
 use assistant_vault::vault_file::VaultFileManager;
@@ -8,68 +9,27 @@ use std::path::{Path, PathBuf};
 
 pub const STRONG_PW: &str = "Str0ng#P@ssw0rd!2025";
 
-/// 返回仍存活的临时目录 guard 与配置路径。
+/// 临时目录里的文件路径：载体持有目录，`Deref` 出 `PathBuf` 可直接当路径用。
+pub type TempPath = WithDir<PathBuf>;
+
+/// 返回配置路径，目录由载体持有到返回值析构。
 ///
-/// 只返回路径会让 `TempDir` 在语句结束时就析构并删除目录，之后的 `save_to`
-/// 重建父目录便再无人回收，导致每跑一次配置测试都向 `%TEMP%` 泄漏目录。
-pub fn conf_path(name: &str) -> (tempfile::TempDir, PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(name);
-    (dir, path)
+/// 只返回路径会让临时目录在语句结束时就删除，之后的 `save_to`
+/// 重建父目录便再无人回收，导致每跑一次配置测试都泄漏目录。
+pub fn conf_path(name: &str) -> TempPath {
+    let scope = TestScope::with_label("vault-conf");
+    let path = scope.join(name);
+    scope.with(path)
 }
 
-/// 测试库目录 guard：持有 `TempDir`，测试结束（含 panic）后自动回收。
+/// 测试库目录载体：持有临时根到库路径析构，测试结束（含 panic）后自动回收。
 ///
 /// 只返回 `PathBuf` 时临时目录没有所有者，测试末尾手工 `cleanup` 一旦被断言
-/// 打断就会把库目录泄漏到 `%TEMP%`。字段声明顺序保证 `Drop` 里删除时已无连接。
-pub struct TempDbDir {
-    dir: tempfile::TempDir,
-    db_path: PathBuf,
-}
-
-impl TempDbDir {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let db_path = dir.path().join("vault.db");
-        Self { dir, db_path }
-    }
-}
-
-impl std::ops::Deref for TempDbDir {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.db_path
-    }
-}
-
-impl AsRef<Path> for TempDbDir {
-    fn as_ref(&self) -> &Path {
-        &self.db_path
-    }
-}
-
-impl AsRef<std::ffi::OsStr> for TempDbDir {
-    fn as_ref(&self) -> &std::ffi::OsStr {
-        self.db_path.as_os_str()
-    }
-}
-
-impl Drop for TempDbDir {
-    fn drop(&mut self) {
-        // 重试覆盖连接 / git 子进程句柄的滞后释放。
-        for _ in 0..20 {
-            match std::fs::remove_dir_all(self.dir.path()) {
-                Ok(()) => return,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(25)),
-            }
-        }
-    }
-}
-
-pub fn temp_db_path() -> TempDbDir {
-    TempDbDir::new()
+/// 打断就会把库目录泄漏；值字段声明在前，保证删除时已无连接。
+pub fn temp_db_path() -> TempPath {
+    let scope = TestScope::with_label("vault-db");
+    let db_path = scope.join("vault.db");
+    scope.with(db_path)
 }
 
 pub fn cleanup(path: &Path) {

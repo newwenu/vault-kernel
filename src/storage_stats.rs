@@ -152,19 +152,14 @@ fn bad_entry_error(dir: &Path, error: std::io::Error) -> std::io::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use assistant_testkit::TestScope;
 
-    fn unique_dir(name: &str) -> std::path::PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        std::env::temp_dir().join(format!("assistant-vault-stats-{}-{}", name, nanos))
-    }
+    use super::*;
 
     #[test]
     fn missing_path_reports_zero_without_error() {
-        let path = unique_dir("missing");
+        let scope = TestScope::new();
+        let path = scope.join("missing");
         assert_eq!(
             file_stats(&path).expect("缺失文件应为空态"),
             DirStats::default()
@@ -181,8 +176,8 @@ mod tests {
 
     #[test]
     fn dir_stats_counts_only_accepted_regular_files() {
-        let dir = unique_dir("dir");
-        std::fs::create_dir_all(&dir).expect("临时目录应可创建");
+        let scope = TestScope::new();
+        let dir = scope.subdir("dir");
         std::fs::write(dir.join("kept-20250101.log"), b"1234").expect("写入应成功");
         std::fs::write(dir.join("other.txt"), b"12").expect("写入应成功");
 
@@ -196,13 +191,12 @@ mod tests {
         assert_eq!(stats.bytes, 4);
         assert!(stats.oldest_at.is_some());
         assert_eq!(stats.oldest_at, stats.newest_at);
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn tree_stats_recurses_and_skips_non_regular_files() {
-        let dir = unique_dir("tree");
+        let scope = TestScope::new();
+        let dir = scope.join("tree");
         std::fs::create_dir_all(dir.join("nested")).expect("临时目录应可创建");
         std::fs::write(dir.join("nested").join("a.bin"), b"123").expect("写入应成功");
         std::fs::write(dir.join("b.bin"), b"12").expect("写入应成功");
@@ -210,13 +204,12 @@ mod tests {
         let stats = tree_stats(&dir).expect("扫描应成功");
         assert_eq!(stats.count, 2);
         assert_eq!(stats.bytes, 5);
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn file_stats_reads_length_and_mtime() {
-        let path = unique_dir("file").join("security.db");
+        let scope = TestScope::new();
+        let path = scope.join("file").join("security.db");
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("临时目录应可创建");
         }
@@ -225,6 +218,5 @@ mod tests {
         assert_eq!(stats.bytes, 6);
         assert_eq!(stats.count, 1);
         assert!(stats.oldest_at.is_some());
-        let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 }

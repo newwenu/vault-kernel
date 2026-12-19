@@ -47,4 +47,6 @@ security-framework-sys = { workspace = true }
 libsecret = { workspace = true }
 
 [dev-dependencies]
-tempfile = { workspace = true }
+assistant-testkit = { workspace = true }
+[lints]
+workspace = true

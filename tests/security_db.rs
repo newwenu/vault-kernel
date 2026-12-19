@@ -1,5 +1,6 @@
 mod common;
 
+use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::security_db::SecurityDbState;
 #[cfg(feature = "slow-tests")]
 use assistant_vault::types::VaultError;
@@ -134,8 +135,8 @@ fn backup_creates_file() {
 #[cfg(feature = "slow-tests")]
 #[test]
 fn backup_keeps_latest_five() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("vault.db");
+    let scope = TestScope::with_label("vault-backup-five");
+    let path = scope.join("vault.db");
     let db = SecurityDbState::new(path.to_str().unwrap());
     initialize_at(&db, STRONG_PW);
 
@@ -143,7 +144,7 @@ fn backup_keeps_latest_five() {
         db.backup(&path).unwrap();
     }
 
-    let backup_dir = dir.path().join("backups");
+    let backup_dir = scope.join("backups");
     let count = std::fs::read_dir(&backup_dir).unwrap().count();
     assert_eq!(count, 5, "should keep exactly 5 backups, got {}", count);
 }
@@ -292,15 +293,15 @@ fn write_backup(db_path: &std::path::Path, stamp: &str, bytes: &[u8]) -> std::pa
     path
 }
 
-fn vault_db_path() -> (tempfile::TempDir, std::path::PathBuf) {
-    let dir = tempfile::tempdir().unwrap();
-    let db_path = dir.path().join("vault.db");
-    (dir, db_path)
+fn vault_db_path() -> WithDir<std::path::PathBuf> {
+    let scope = TestScope::with_label("vault-security-db");
+    let db_path = scope.join("vault.db");
+    scope.with(db_path)
 }
 
 #[test]
 fn prune_backups_to_keeps_the_newest_and_ignores_other_files() {
-    let (_dir, db_path) = vault_db_path();
+    let db_path = vault_db_path();
     let oldest = write_backup(&db_path, "20240101-000000-001", b"0123456789");
     let middle = write_backup(&db_path, "20240102-000000-002", b"01234567890123456789");
     let newest = write_backup(
@@ -324,7 +325,7 @@ fn prune_backups_to_keeps_the_newest_and_ignores_other_files() {
 
 #[test]
 fn prune_backups_to_keeps_one_copy_even_when_keep_is_zero() {
-    let (_dir, db_path) = vault_db_path();
+    let db_path = vault_db_path();
     write_backup(&db_path, "20240101-000000-001", b"aa");
     write_backup(&db_path, "20240102-000000-002", b"bb");
     let newest = write_backup(&db_path, "20240103-000000-003", b"cc");
@@ -344,7 +345,7 @@ fn prune_backups_to_keeps_one_copy_even_when_keep_is_zero() {
 
 #[test]
 fn prune_backups_to_is_a_noop_within_keep_or_without_a_backup_dir() {
-    let (_dir, db_path) = vault_db_path();
+    let db_path = vault_db_path();
     let empty = SecurityDbState::prune_backups_to(&db_path, 3).unwrap();
     assert_eq!(empty, assistant_vault::security_db::PruneReport::default());
 
@@ -362,7 +363,7 @@ fn prune_backups_to_is_a_noop_within_keep_or_without_a_backup_dir() {
 fn prune_backups_to_counts_failure_and_keeps_the_extra_copy() {
     use std::os::windows::fs::OpenOptionsExt;
 
-    let (_dir, db_path) = vault_db_path();
+    let db_path = vault_db_path();
     let oldest = write_backup(&db_path, "20240101-000000-001", b"aa");
     let middle = write_backup(&db_path, "20240102-000000-002", b"bb");
     let newest = write_backup(&db_path, "20240103-000000-003", b"cc");
@@ -389,8 +390,8 @@ fn prune_backups_to_counts_failure_and_keeps_the_extra_copy() {
 #[cfg(unix)]
 #[test]
 fn prune_backups_to_skips_symlinks() {
-    let (_dir, db_path) = vault_db_path();
-    let target_dir = tempfile::tempdir().unwrap();
+    let db_path = vault_db_path();
+    let target_dir = TestScope::with_label("vault-prune-symlink");
     let target = target_dir.path().join("outside.bin");
     std::fs::write(&target, b"keep me").unwrap();
 

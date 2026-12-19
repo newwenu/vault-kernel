@@ -1,5 +1,6 @@
 mod common;
 
+use assistant_testkit::TestScope;
 use assistant_vault::conf::{VaultCipherAlgorithm, VaultConf};
 use common::conf_path;
 
@@ -73,11 +74,11 @@ fn deserialize_rejects_unknown_cipher() {
 
 #[test]
 fn get_conf_path_uses_vault_config_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().join("data");
+    let dir = TestScope::new();
+    let data = dir.join("data");
     assistant_config::paths::install(assistant_config::paths::Roots::new(
         data.clone(),
-        dir.path().join("config"),
+        dir.join("config"),
     ));
     let conf_dir = VaultConf::get_conf_dir().unwrap();
     let path = VaultConf::get_conf_path().unwrap();
@@ -88,7 +89,7 @@ fn get_conf_path_uses_vault_config_file() {
 
 #[test]
 fn load_from_creates_default_when_missing() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     let conf = VaultConf::load_from(&path).unwrap();
     assert_eq!(conf.vault_auto_lock_minutes, 5);
     assert!(path.exists());
@@ -96,7 +97,7 @@ fn load_from_creates_default_when_missing() {
 
 #[test]
 fn save_to_and_load_from_roundtrip() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     let mut conf = VaultConf::new();
     conf.vault_auto_lock_minutes = 15;
     conf.vault_sync_ssh_hosts = vec!["github.com".to_string()];
@@ -109,7 +110,7 @@ fn save_to_and_load_from_roundtrip() {
 
 #[test]
 fn load_from_migrates_legacy_app_conf() {
-    let (_dir, legacy) = conf_path("config.json");
+    let legacy = conf_path("config.json");
     std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
     std::fs::write(
         &legacy,
@@ -154,7 +155,7 @@ fn t_c4_excessive_auto_lock_is_rejected() {
 
 #[test]
 fn t_c4_out_of_range_auto_lock_fails_deserialization() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let raw = br#"{"vault_auto_lock_minutes": 99999}"#;
     std::fs::write(&path, raw).unwrap();
@@ -184,7 +185,7 @@ fn t_c5_zero_clipboard_clear_is_valid_but_excessive_rejected() {
 
 #[test]
 fn t_c6_unknown_cipher_is_rejected_on_load() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, br#"{"vault_cipher_algorithm":"des"}"#).unwrap();
     assert!(VaultConf::load_from(&path).is_err());
@@ -192,7 +193,7 @@ fn t_c6_unknown_cipher_is_rejected_on_load() {
 
 #[test]
 fn t_c12_corrupt_config_reports_error_and_is_not_overwritten() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let corrupt = br#"{"vault_auto_lock_minutes": 5, broken json"#;
     std::fs::write(&path, corrupt).unwrap();
@@ -204,7 +205,7 @@ fn t_c12_corrupt_config_reports_error_and_is_not_overwritten() {
 
 #[test]
 fn t_c12_invalid_value_is_not_overwritten() {
-    let (_dir, path) = conf_path("vault-config.json");
+    let path = conf_path("vault-config.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let raw = br#"{"vault_auto_lock_minutes": 2000}"#;
     std::fs::write(&path, raw).unwrap();
@@ -250,14 +251,12 @@ fn remote_url_forms_are_validated() {
 
 #[test]
 fn auth_sock_override_requires_absolute_path() {
+    let dir = TestScope::new();
     let mut conf = VaultConf::new();
     conf.vault_ssh_auth_sock_override = String::new();
     assert!(conf.validate().is_ok());
 
-    conf.vault_ssh_auth_sock_override = std::env::temp_dir()
-        .join("agent.sock")
-        .to_string_lossy()
-        .into_owned();
+    conf.vault_ssh_auth_sock_override = dir.join("agent.sock").to_string_lossy().into_owned();
     assert!(conf.validate().is_ok());
 
     conf.vault_ssh_auth_sock_override = "relative/agent.sock".to_string();

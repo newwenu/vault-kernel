@@ -3,6 +3,7 @@ mod sync_common;
 
 use std::path::Path;
 
+use assistant_testkit::TestScope;
 use assistant_vault::plaintext_export::{
     validate_export_target, verify_export_token, write_private_file, EXPORT_CONFIRM_TOKEN,
 };
@@ -44,8 +45,8 @@ fn export_rejects_missing_or_wrong_confirm_token() {
 
 #[test]
 fn export_target_rejects_vault_directories() {
-    let dir = tempfile::tempdir().unwrap();
-    let security = dir.path().join("security");
+    let dir = TestScope::new();
+    let security = dir.join("security");
     let repo = security.join("vault");
     std::fs::create_dir_all(&repo).unwrap();
 
@@ -71,8 +72,8 @@ fn export_target_rejects_vault_directories() {
 
 #[test]
 fn export_target_rejects_existing_relative_and_parentless_paths() {
-    let dir = tempfile::tempdir().unwrap();
-    let existing = dir.path().join("already.json");
+    let dir = TestScope::new();
+    let existing = dir.join("already.json");
     std::fs::write(&existing, "[]").unwrap();
 
     assert!(
@@ -91,7 +92,7 @@ fn export_target_rejects_existing_relative_and_parentless_paths() {
         "相对路径必须拒绝"
     );
 
-    let missing_parent = dir.path().join("no-such-dir").join("export.json");
+    let missing_parent = dir.join("no-such-dir").join("export.json");
     assert!(
         matches!(
             validate_export_target(&missing_parent, &[]),
@@ -103,16 +104,16 @@ fn export_target_rejects_existing_relative_and_parentless_paths() {
 
 #[test]
 fn export_target_accepts_new_file_in_writable_dir() {
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("vault-export.json");
+    let dir = TestScope::new();
+    let target = dir.join("vault-export.json");
     let resolved = validate_export_target(&target, &[]).unwrap();
     assert_eq!(resolved, target);
 }
 
 #[test]
 fn export_file_is_created_with_private_permissions() {
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("vault-export.json");
+    let dir = TestScope::new();
+    let target = dir.join("vault-export.json");
     write_private_file(&target, b"[]").unwrap();
 
     assert!(target.is_file(), "导出文件必须就位");
@@ -128,14 +129,14 @@ fn export_file_is_created_with_private_permissions() {
 
 #[test]
 fn export_failure_leaves_no_partial_target_or_tmp() {
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("blocked");
+    let dir = TestScope::new();
+    let target = dir.join("blocked");
     std::fs::create_dir(&target).unwrap();
 
     let result = write_private_file(&target, b"secret");
     assert!(result.is_err(), "覆盖目录必须失败");
     assert!(target.is_dir(), "目标必须保持原样");
-    assert_eq!(tmp_files_in(dir.path()), 0, "失败后不得残留 .tmp");
+    assert_eq!(tmp_files_in(&dir), 0, "失败后不得残留 .tmp");
 }
 
 #[test]
@@ -183,10 +184,10 @@ fn import_writes_entry_files_and_commits_them() {
     use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 
     sync_common::git_env();
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let db_path = sync_common::temp_db_path();
     let db = sync_common::open_db(&db_path);
-    let engine = sync_common::engine(dir.path());
+    let engine = sync_common::engine(&dir);
     sync_common::seed_meta(&engine, &db);
     engine.init(&db).unwrap();
 

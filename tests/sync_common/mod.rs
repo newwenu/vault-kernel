@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 use assistant_sync::git_sync::GitSync;
 use assistant_sync::types::SyncConfig;
+use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::security_db::SecurityDbState;
 use assistant_vault::sync_engine::SyncEngine;
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultEntrySnapshot};
@@ -31,70 +32,11 @@ pub fn rekey_guard() -> MutexGuard<'static, ()> {
     REKEY.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn test_dir() -> PathBuf {
-    let dir = std::env::temp_dir().join("assistant-sync-test");
-    let _ = std::fs::create_dir_all(&dir);
-    dir
-}
-
-/// 测试库目录 guard：持有 `TempDir`，测试结束（含 panic）后自动回收。
-///
-/// 只返回 `PathBuf` 时临时目录没有所有者，测试末尾手工 `cleanup` 一旦被断言
-/// 打断就会把库目录泄漏到 `%TEMP%`。字段声明顺序保证 `Drop` 里删除时已无连接。
-pub struct TempDbDir {
-    dir: tempfile::TempDir,
-    db_path: PathBuf,
-}
-
-impl TempDbDir {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let db_path = dir.path().join("vault.db");
-        Self { dir, db_path }
-    }
-}
-
-impl std::ops::Deref for TempDbDir {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.db_path
-    }
-}
-
-impl AsRef<Path> for TempDbDir {
-    fn as_ref(&self) -> &Path {
-        &self.db_path
-    }
-}
-
-impl AsRef<std::ffi::OsStr> for TempDbDir {
-    fn as_ref(&self) -> &std::ffi::OsStr {
-        self.db_path.as_os_str()
-    }
-}
-
-impl Drop for TempDbDir {
-    fn drop(&mut self) {
-        // 重试覆盖连接 / git 子进程句柄的滞后释放。
-        for _ in 0..20 {
-            match std::fs::remove_dir_all(self.dir.path()) {
-                Ok(()) => return,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-                Err(_) => std::thread::sleep(std::time::Duration::from_millis(25)),
-            }
-        }
-    }
-}
-
-pub fn temp_db_path() -> TempDbDir {
-    TempDbDir::new()
-}
-
 fn template_dir() -> &'static Path {
-    static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
-    TEMPLATE.get_or_init(|| {
-        let dir = test_dir().join("template");
+    static TEMPLATE: OnceLock<(TestScope, PathBuf)> = OnceLock::new();
+    let entry = TEMPLATE.get_or_init(|| {
+        let scope = TestScope::with_label("vault-sync-template");
+        let dir = scope.join("template");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vault.db");
@@ -102,8 +44,19 @@ fn template_dir() -> &'static Path {
         let repo = repo_at(&path);
         assistant_vault::lifecycle::initialize(&db, &repo, PASSWORD).unwrap();
         db.lock().unwrap();
-        dir
-    })
+        (scope, dir)
+    });
+    &entry.1
+}
+
+/// 测试库目录载体：持有临时根到库路径析构，测试结束（含 panic）后自动回收。
+///
+/// 只返回 `PathBuf` 时临时目录没有所有者，测试末尾手工 `cleanup` 一旦被断言
+/// 打断就会把库目录泄漏；值字段声明在前，保证删除时已无连接。
+pub fn temp_db_path() -> WithDir<PathBuf> {
+    let scope = TestScope::with_label("vault-sync-db");
+    let db_path = scope.join("vault.db");
+    scope.with(db_path)
 }
 
 fn repo_at(db_path: &Path) -> VaultFileManager {
@@ -221,13 +174,10 @@ pub fn local_entry(title: &str) -> assistant_vault::dto::VaultEntryCreate {
     }
 }
 
-pub fn vault_manager() -> (tempfile::TempDir, VaultFileManager) {
-    let dir = tempfile::tempdir().unwrap();
-    let mgr = VaultFileManager::new(
-        dir.path().join("vault"),
-        Box::new(|| CipherAlgorithm::Aes256Gcm),
-    );
-    (dir, mgr)
+pub fn vault_manager() -> WithDir<VaultFileManager> {
+    let scope = TestScope::with_label("vault-sync-manager");
+    let mgr = VaultFileManager::new(scope.join("vault"), Box::new(|| CipherAlgorithm::Aes256Gcm));
+    scope.with(mgr)
 }
 
 pub fn meta_path(vault_dir: &Path) -> PathBuf {

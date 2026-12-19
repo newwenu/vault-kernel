@@ -4,6 +4,7 @@ use std::fs;
 
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, MetaKey};
+use assistant_testkit::TestScope;
 use assistant_vault::vault_file::types::{
     EntryFileV2, KdfParams, ManifestEntry, VaultManifest, VaultMetaFileV2, VaultSlot,
 };
@@ -14,7 +15,7 @@ use sync_common::{dek, entry_snapshot as snapshot, other_dek, vault_manager as m
 
 #[test]
 fn export_import_roundtrip_preserves_all_fields() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     let original = snapshot("a1b2c3d4");
 
@@ -46,7 +47,7 @@ fn export_import_roundtrip_preserves_all_fields() {
 
 #[test]
 fn entry_file_keeps_only_id_category_revision_in_plaintext() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
 
     let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
@@ -65,7 +66,7 @@ fn entry_file_keeps_only_id_category_revision_in_plaintext() {
 
 #[test]
 fn import_with_wrong_dek_fails() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
 
     assert!(mgr.import_entry(&other_dek(), "a1b2c3d4").is_err());
@@ -73,7 +74,7 @@ fn import_with_wrong_dek_fails() {
 
 #[test]
 fn list_and_remove_entry_files() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
 
     mgr.export_entry(&key, &snapshot("bbb")).unwrap();
@@ -88,7 +89,7 @@ fn list_and_remove_entry_files() {
 
 #[test]
 fn export_entry_skips_rewrite_when_revision_unchanged() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     let snap = snapshot("a1b2c3d4");
 
@@ -102,7 +103,7 @@ fn export_entry_skips_rewrite_when_revision_unchanged() {
 
 #[test]
 fn export_entry_rewrites_when_revision_changes() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
 
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
@@ -120,7 +121,7 @@ fn export_entry_rewrites_when_revision_changes() {
 
 #[test]
 fn read_all_entries_reports_unreadable_ids() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
 
     mgr.export_entry(&dek(), &snapshot("ok")).unwrap();
     mgr.export_entry(&other_dek(), &snapshot("bad")).unwrap();
@@ -133,7 +134,7 @@ fn read_all_entries_reports_unreadable_ids() {
 
 #[test]
 fn decode_entry_file_rejects_corrupted_blob() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
@@ -148,7 +149,7 @@ fn decode_entry_file_rejects_corrupted_blob() {
 
 #[test]
 fn decode_entry_file_rejects_negative_revision() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
@@ -162,16 +163,13 @@ fn decode_entry_file_rejects_negative_revision() {
 
 #[test]
 fn t_c7_algorithm_switch_keeps_old_entries_readable() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let key = dek();
-    let old_mgr = VaultFileManager::new(
-        dir.path().join("vault"),
-        Box::new(|| CipherAlgorithm::Aes256Gcm),
-    );
+    let old_mgr = VaultFileManager::new(dir.join("vault"), Box::new(|| CipherAlgorithm::Aes256Gcm));
     old_mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
     let new_mgr = VaultFileManager::new(
-        dir.path().join("vault"),
+        dir.join("vault"),
         Box::new(|| CipherAlgorithm::ChaCha20Poly1305),
     );
 
@@ -190,7 +188,7 @@ fn t_c7_algorithm_switch_keeps_old_entries_readable() {
 
 #[test]
 fn t_c13_repository_forbidden_file_is_rejected() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
     assert!(mgr.check_repository_layout().is_ok());
 
@@ -212,7 +210,7 @@ fn t_c13_repository_forbidden_file_is_rejected() {
 
 #[test]
 fn t_c9_entry_file_version_one_is_rejected() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     fs::create_dir_all(mgr.entries_dir()).unwrap();
     fs::write(
         mgr.entry_file_path("a1b2c3d4"),
@@ -233,7 +231,7 @@ fn t_c9_entry_file_version_one_is_rejected() {
 
 #[test]
 fn t_c9_entry_file_missing_version_is_rejected() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     fs::create_dir_all(mgr.entries_dir()).unwrap();
     fs::write(
         mgr.entry_file_path("a1b2c3d4"),
@@ -254,7 +252,7 @@ fn t_c9_entry_file_missing_version_is_rejected() {
 
 #[test]
 fn export_entry_writes_under_entries_dir() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
 
     let path = mgr.entry_file_path("a1b2c3d4");
@@ -267,9 +265,9 @@ fn export_entry_writes_under_entries_dir() {
 
 #[test]
 fn export_entry_uses_configured_cipher_algorithm() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = TestScope::new();
     let mgr = VaultFileManager::new(
-        dir.path().join("vault"),
+        dir.join("vault"),
         Box::new(|| CipherAlgorithm::ChaCha20Poly1305),
     );
     let key = dek();
@@ -322,7 +320,7 @@ fn write_raw_meta(mgr: &VaultFileManager, value: &serde_json::Value) {
 
 #[test]
 fn read_vault_meta_v2_rejects_version_one() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let mut value = serde_json::to_value(meta_v2()).unwrap();
     value["version"] = serde_json::json!(1);
     write_raw_meta(&mgr, &value);
@@ -335,7 +333,7 @@ fn read_vault_meta_v2_rejects_version_one() {
 
 #[test]
 fn read_vault_meta_v2_rejects_v1_signature_without_version() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     write_raw_meta(
         &mgr,
         &serde_json::json!({
@@ -351,7 +349,7 @@ fn read_vault_meta_v2_rejects_v1_signature_without_version() {
 
 #[test]
 fn read_vault_meta_v2_rejects_emergency_only_v1() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     write_raw_meta(
         &mgr,
         &serde_json::json!({ "emergency": { "token": "t", "salt": "s" } }),
@@ -365,7 +363,7 @@ fn read_vault_meta_v2_rejects_emergency_only_v1() {
 
 #[test]
 fn read_vault_meta_v2_rejects_missing_version_without_markers() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     write_raw_meta(&mgr, &serde_json::json!({ "slots": [] }));
 
     assert!(matches!(
@@ -376,7 +374,7 @@ fn read_vault_meta_v2_rejects_missing_version_without_markers() {
 
 #[test]
 fn read_vault_meta_v2_rejects_unparsable_file() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     fs::create_dir_all(mgr.vault_dir()).unwrap();
     fs::write(mgr.meta_path(), b"not json").unwrap();
 
@@ -388,7 +386,7 @@ fn read_vault_meta_v2_rejects_unparsable_file() {
 
 #[test]
 fn read_vault_meta_v2_requires_not_initialized_when_absent() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     assert!(matches!(
         mgr.read_vault_meta_v2(),
         Err(VaultError::NotInitialized)
@@ -397,7 +395,7 @@ fn read_vault_meta_v2_requires_not_initialized_when_absent() {
 
 #[test]
 fn read_vault_meta_v2_rejects_invalid_slot_id() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let mut value = serde_json::to_value(meta_v2()).unwrap();
     value["slots"][0]["id"] = serde_json::json!("pwd-0");
     write_raw_meta(&mgr, &value);
@@ -410,7 +408,7 @@ fn read_vault_meta_v2_rejects_invalid_slot_id() {
 
 #[test]
 fn read_vault_meta_v2_rejects_unsorted_manifest() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let mut meta = meta_v2();
     meta.manifest = VaultManifest {
         count: 2,
@@ -437,7 +435,7 @@ fn read_vault_meta_v2_rejects_unsorted_manifest() {
 
 #[test]
 fn read_vault_meta_v2_accepts_valid_meta() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let meta_key = MetaKey::new([3u8; 32]);
     let mut meta = meta_v2();
     mgr.write_vault_meta_v2(&mut meta, &meta_key).unwrap();
@@ -452,7 +450,7 @@ fn read_vault_meta_v2_accepts_valid_meta() {
 
 #[test]
 fn write_vault_meta_v2_signs_and_verifies() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let meta_key = MetaKey::new([3u8; 32]);
     let mut meta = meta_v2();
     mgr.write_vault_meta_v2(&mut meta, &meta_key).unwrap();
@@ -466,7 +464,7 @@ fn write_vault_meta_v2_signs_and_verifies() {
 
 #[test]
 fn tampered_meta_v2_fails_integrity() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let meta_key = MetaKey::new([3u8; 32]);
     let mut meta = meta_v2();
     mgr.write_vault_meta_v2(&mut meta, &meta_key).unwrap();
@@ -503,7 +501,7 @@ fn canonical_meta_bytes_matches_golden_vector() {
 
 #[test]
 fn meta_file_hash_tracks_full_file_bytes() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let meta_key = MetaKey::new([3u8; 32]);
     let mut meta = meta_v2();
     mgr.write_vault_meta_v2(&mut meta, &meta_key).unwrap();
@@ -521,7 +519,7 @@ fn meta_file_hash_tracks_full_file_bytes() {
 
 #[test]
 fn compute_manifest_lists_entries_sorted_by_id() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     mgr.export_entry(&key, &snapshot("b2")).unwrap();
     mgr.export_entry(&key, &snapshot("a1")).unwrap();
@@ -538,7 +536,7 @@ fn compute_manifest_lists_entries_sorted_by_id() {
 
 #[test]
 fn verify_manifest_detects_entry_mutation() {
-    let (_dir, mgr) = manager();
+    let mgr = manager();
     let key = dek();
     mgr.export_entry(&key, &snapshot("a1")).unwrap();
 
