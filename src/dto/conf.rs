@@ -6,7 +6,6 @@ use crate::conf::{VaultCipherAlgorithm, VaultConf};
 /// 保险库加密算法（封闭集合，线格式与前端联合一致）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum VaultCipherAlgorithmDto {
     Aes256Gcm,
     Chacha20Poly1305,
@@ -23,7 +22,6 @@ impl From<VaultCipherAlgorithm> for VaultCipherAlgorithmDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct VaultConfDto {
     pub vault_auto_lock_minutes: u16,
     pub vault_lock_on_screen_lock: bool,

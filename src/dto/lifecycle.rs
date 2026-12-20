@@ -7,7 +7,6 @@ use ts_rs::TS;
 /// 审计 detail 仍取 `LockReason::as_str()` 的 snake 串，wire 名不落库。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum LockReasonDto {
     User,
     AutoLock,

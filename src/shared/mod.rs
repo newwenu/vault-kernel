@@ -9,7 +9,6 @@ pub use totp::TotpConfig;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum VaultCategory {
     #[default]
     Login,
@@ -57,7 +56,6 @@ impl std::str::FromStr for VaultCategory {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct CustomFieldInput {
     pub name: String,
     pub value: String,

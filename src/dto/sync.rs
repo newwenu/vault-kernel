@@ -3,7 +3,6 @@ use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum SyncActionDto {
     Pull,
     Push,
@@ -13,7 +12,6 @@ pub enum SyncActionDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum RemoteModeDto {
     Add,
     Set,
@@ -21,7 +19,6 @@ pub enum RemoteModeDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum RepositoryStateDto {
     Clean,
     Merge,
@@ -40,7 +37,6 @@ pub enum RepositoryStateDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum ReadynessDto {
     NoSync,
     RepoState(RepositoryStateDto),
@@ -51,7 +47,6 @@ pub enum ReadynessDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct PendingRemovalEntryDto {
     pub id: String,
     pub title: Option<String>,
@@ -59,7 +54,6 @@ pub struct PendingRemovalEntryDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct PendingRemovalsDto {
     pub entries: Vec<PendingRemovalEntryDto>,
     pub total_local: usize,
@@ -67,7 +61,6 @@ pub struct PendingRemovalsDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum UnreadableReasonDto {
     KeyMismatch,
     Corrupt,
@@ -75,7 +68,6 @@ pub enum UnreadableReasonDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct UnreadableEntriesDto {
     pub ids: Vec<String>,
     pub reason: UnreadableReasonDto,
@@ -83,7 +75,6 @@ pub struct UnreadableEntriesDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum SyncResultDto {
     Success,
     NoRemote,
@@ -94,7 +85,6 @@ pub enum SyncResultDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct ConflictFileDto {
     pub path: String,
     pub local_hash: String,
@@ -104,7 +94,6 @@ pub struct ConflictFileDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct SyncConfigDto {
     pub remote_url: Option<String>,
     pub remote_name: String,
@@ -113,7 +102,6 @@ pub struct SyncConfigDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum ConflictResolutionDto {
     UseLocal,
     UseRemote,
@@ -123,7 +111,6 @@ pub enum ConflictResolutionDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct HistoryCommitDto {
     pub hash: String,
     pub timestamp: i64,
@@ -133,7 +120,6 @@ pub struct HistoryCommitDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct EntryPreviewFieldDto {
     pub name: String,
     pub value: String,
@@ -142,7 +128,6 @@ pub struct EntryPreviewFieldDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct EntryPreviewDto {
     pub id: String,
     pub commit: String,
@@ -165,7 +150,6 @@ pub struct EntryPreviewDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum RemoteStatusErrorKindDto {
     NoRemote,
     NoUpstream,
@@ -175,7 +159,6 @@ pub enum RemoteStatusErrorKindDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RemoteStatusDto {
     pub upstream: Option<String>,
     pub ahead: Option<u32>,
@@ -188,7 +171,6 @@ pub struct RemoteStatusDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct ConflictPreviewDto {
     pub entry_id: String,
     pub local: Option<EntryPreviewDto>,

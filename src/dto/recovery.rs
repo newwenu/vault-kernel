@@ -3,7 +3,6 @@ use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RecoveryKeyDto {
     pub paper_key: String,
     pub groups: Vec<String>,
@@ -13,7 +12,6 @@ pub struct RecoveryKeyDto {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RecoveryExportDto {
     pub entries: Vec<RecoveryEntryDto>,
     pub skipped: Vec<RecoverySkipDto>,
@@ -23,7 +21,6 @@ pub struct RecoveryExportDto {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RecoveryEntryDto {
     pub id: String,
     pub category: String,
@@ -32,7 +29,6 @@ pub struct RecoveryEntryDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RecoverySkipDto {
     pub id: String,
     pub reason: String,
@@ -40,7 +36,6 @@ pub struct RecoverySkipDto {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct PaperErrorPosDto {
     pub group: u8,
     pub index: u8,
@@ -48,7 +43,6 @@ pub struct PaperErrorPosDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RecoveryBackupDto {
     pub dek_version: u32,
     pub confirmed_at: i64,
@@ -56,7 +50,6 @@ pub struct RecoveryBackupDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct ExportResultDto {
     pub path: String,
     pub count: u32,

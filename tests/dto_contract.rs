@@ -527,10 +527,14 @@ fn frontend_error_codes() -> Vec<String> {
 
 /// 从生成契约读错误码全集：`vaultError.ts` 的镜像表必须覆盖 Rust 侧全部变体，
 /// 而生成物由 `npm run contract:gen` 从 `VaultErrorCode` 派生，比手写清单更不易过期。
+///
+/// 生成物路径从清单取（AC17），不在本文件内硬编码。
 fn generated_error_codes() -> Vec<String> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../src/vault/core/contract/vault.contract.ts");
-    let text = std::fs::read_to_string(&path).expect("vault.contract.ts must be readable");
+    let manifest = assistant_contract::manifest::load().expect("清单可加载");
+    let output =
+        assistant_contract::manifest::output_of(&manifest, "vault").expect("清单含 vault 条目");
+    let text = assistant_contract::render::read_contract(&output)
+        .expect("vault.contract.ts must be readable");
     let union = text
         .split_once("export type VaultErrorCode = ")
         .and_then(|(_, rest)| rest.split_once(';'))

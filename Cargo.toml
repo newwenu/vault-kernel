@@ -47,6 +47,12 @@ security-framework-sys = { workspace = true }
 libsecret = { workspace = true }
 
 [dev-dependencies]
+assistant-contract = { path = "../assistant-contract" }
 assistant-testkit = { workspace = true }
+
+[[test]]
+name = "contract_bindings"
+path = "tests/contract_bindings.rs"
+
 [lints]
 workspace = true

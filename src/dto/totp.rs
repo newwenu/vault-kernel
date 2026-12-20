@@ -7,7 +7,6 @@ use crate::shared::totp::TotpConfig;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub enum TotpAlgorithmDto {
     #[default]
     Sha1,
@@ -17,7 +16,6 @@ pub enum TotpAlgorithmDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct TotpInputDto {
     #[ts(optional = nullable)]
     pub secret: Option<String>,
@@ -39,7 +37,6 @@ impl Default for TotpInputDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct TotpCodeDto {
     pub code: String,
     pub time_remaining: u32,
@@ -83,7 +80,6 @@ pub(crate) fn payload_from_input(input: Option<&TotpInputDto>) -> Option<String>
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct ParsedOtpAuthDto {
     pub secret: String,
     pub digits: u32,

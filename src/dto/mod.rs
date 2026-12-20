@@ -35,7 +35,6 @@ pub use totp::{ParsedOtpAuthDto, TotpAlgorithmDto, TotpCodeDto, TotpInputDto};
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct VaultEntryCreate {
     pub category: VaultCategory,
     pub title: String,
@@ -56,7 +55,6 @@ pub struct VaultEntryCreate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct VaultEntryUpdate {
     pub category: VaultCategory,
     pub title: String,
@@ -77,7 +75,6 @@ pub struct VaultEntryUpdate {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct VaultEntrySummary {
     pub id: String,
     pub category: VaultCategory,
@@ -91,7 +88,6 @@ pub struct VaultEntrySummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct VaultEntryDetail {
     pub id: String,
     pub category: VaultCategory,
@@ -114,7 +110,6 @@ pub struct VaultEntryDetail {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "vault.contract.ts")]
 pub struct RevealResult {
     pub value: String,
     pub expires_at: i64,
