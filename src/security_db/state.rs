@@ -18,23 +18,12 @@ use super::{
     VaultSession, BACKUP_PREFIX, BACKUP_SUFFIX, MAX_BACKUPS,
 };
 
-/// 锁库期 pending 审计上限（I80 §4.3）。总量 = 1（unlock）+ 8（biometric）
-/// + (16+1)（ssh，含丢弃行）+ (16+1)（one-shot，含丢弃行）= 43 行。
-///
-/// 聚合两类（unlock / biometric）永不溢出；按条两类超限都丢最旧一条并计入 `dropped`。
+/// 聚合两类永不溢出；按条两类超限时丢最旧一条并计入 `dropped`。
 const PENDING_SSH_LIMIT: usize = 16;
 const PENDING_ONE_SHOT_LIMIT: usize = 16;
-
-/// 生物识别失败原因：封闭集合（与 `biometric_ops::audit_failure` 的入参同源）。
 const PENDING_BIOMETRIC_LIMIT: usize = 8;
 
-/// 锁库期暂存的审计事件（I80 §4.4）。
-///
-/// 失败类按原因聚合计数、SSH 移除按指纹入队、其余事件入通用队列；
-/// 每类都有显式上限，超限丢最旧并计入 `dropped`。
-///
-/// 每条记录自带**事件发生时刻**：flush 时逐行写各自的时间戳，而不是统一盖 flush 时刻
-/// 或「最后一条事件时刻」——否则批量移除里先发生的那几条会被后发生的事件时间污染。
+/// 每条自带事件发生时刻，flush 逐行写各自时间戳，不统一盖 flush 时刻。
 #[derive(Debug, Default)]
 struct PendingAudit {
     unlock_failures: u64,
@@ -45,7 +34,6 @@ struct PendingAudit {
     ssh_dropped_at: i64,
     one_shot: Vec<(AuditEvent, Option<String>, i64)>,
     one_shot_dropped: u64,
-    /// 首条被丢弃的 one-shot 事件类型：`dropped:{n}` 行需要一个合法事件名承载。
     one_shot_dropped_event: Option<AuditEvent>,
     one_shot_dropped_at: i64,
 }
@@ -61,7 +49,6 @@ impl PendingAudit {
     }
 }
 
-/// `E8` 的裁剪结果：只用于回收结果回报，不参与任何业务判定。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PruneReport {
     pub removed: u64,
@@ -69,8 +56,7 @@ pub struct PruneReport {
     pub failed: u64,
 }
 
-/// 句柄可克隆：分区适配器要在 `spawn_blocking` 里持有 `'static` 句柄，
-/// 因此会话与策略状态全部 `Arc` 共享——克隆出的是**同一份**状态，不是快照。
+/// 句柄可克隆：克隆出的是同一份状态而非快照（分区适配器要在 `spawn_blocking` 里持有 `'static` 句柄）。
 #[derive(Clone)]
 pub struct SecurityDbState {
     pub(super) session: Arc<Mutex<Option<VaultSession>>>,
@@ -86,17 +72,12 @@ impl SecurityDbState {
             session: Arc::new(Mutex::new(None)),
             db_path: db_path.to_string(),
             epoch: Arc::new(AtomicU64::new(0)),
-            // 未注入前不清理：库层不读配置，也不在无显式保留策略时删用户数据。
             audit_retention_days: Arc::new(AtomicU32::new(0)),
             pending_audit: Arc::new(Mutex::new(PendingAudit::default())),
         }
     }
 
-    /// 设置审计保留天数（`0` = 不清理）。
-    ///
-    /// 由 app 层从 `AppConf` 注入：库层不读配置文件，避免在库内部做隐式 I/O，
-    /// 也避免测试被本机配置污染。**不记录「生效时刻」**：清扫只按当前时间减保留期算截止，
-    /// 任何「策略从何时开始算」的下界都会让历史行永远被保护、清扫空转（I80 §4.6）。
+    /// `0` = 不清理；不记录「生效时刻」——清扫只按当前时间减保留期，任何下界都会让历史行永远被保护。
     pub fn set_audit_retention_days(&self, days: u32) {
         self.audit_retention_days.store(days, Ordering::SeqCst);
     }
@@ -105,9 +86,6 @@ impl SecurityDbState {
         self.audit_retention_days.load(Ordering::SeqCst)
     }
 
-    /// 库不可用（锁库期 / 恢复通道 / 重置后）的审计落点：只入内存 pending，解锁后统一 flush。
-    ///
-    /// 返回 `()`：审计失败只 `warn`，不阻断业务（规格 §4）。
     pub fn record_locked_event(&self, event: AuditEvent, detail: Option<&str>) {
         let now = crate::types::now_millis();
         let mut pending = self.pending_audit.lock().unwrap_or_else(|e| e.into_inner());
@@ -160,7 +138,6 @@ impl SecurityDbState {
         );
     }
 
-    /// 连接可用时直接写库，否则退回 pending（生物识别登记/撤销等双态事件用）。
     pub fn audit_or_pending(&self, event: AuditEvent, detail: Option<&str>) {
         let guard = self.get_conn().ok();
         match guard.as_ref().and_then(|guard| guard.as_ref()) {
@@ -169,10 +146,7 @@ impl SecurityDbState {
         }
     }
 
-    /// 解锁成功后把 pending 审计一次性落库（单事务），并执行保留期清扫。
-    ///
-    /// 单事务语义：要么全部入库并清空 pending，要么全部回滚、pending 原样保留；
-    /// 禁止逐条 `INSERT`，否则中途失败会留下「部分已入库、pending 未清空」的重复写入。
+    /// 单事务落库：要么全入库并清空 pending，要么全回滚；逐条 `INSERT` 中途失败会留下部分已入库的重复写入。
     fn flush_pending_audit(&self, conn: &Connection) {
         if let Err(e) = self.try_flush_pending_audit(conn) {
             log::warn!(
@@ -225,7 +199,6 @@ impl SecurityDbState {
         for (event, detail, occurred_at) in pending.one_shot.iter() {
             rows.push((*event, detail.clone(), *occurred_at));
         }
-        // 丢弃计数显式落库，禁止静默丢弃（I80 §4.3）。
         if pending.ssh_dropped > 0 {
             rows.push((
                 AuditEvent::SshKeyRemoved,
@@ -257,7 +230,6 @@ impl SecurityDbState {
         Ok(())
     }
 
-    /// 保留期清扫：只删 `security_audit_log` 里超过保留天数的行。
     fn sweep_audit(&self, conn: &Connection) {
         let days = self.audit_retention_days();
         match crate::audit::sweep_audit_retention(conn, crate::types::now_millis(), days) {
@@ -267,11 +239,7 @@ impl SecurityDbState {
         }
     }
 
-    /// 升级迁移（I80 §4.5 D8）：一次性、不可逆。
-    ///
-    /// 两件事：删掉遗留的 `security/audit` 明文目录；删掉由明文补录而来、带 `jsonl-` 前缀的
-    /// 历史行（它们不满足「每行都由持有 `db_key` 的连接写入」，留着就把明文血统带进权威表）。
-    /// 幂等：目录不存在、无匹配行时什么都不做；失败只 `warn`，不阻断解锁。
+    /// 一次性且不可逆：遗留明文目录与 `jsonl-` 行会把明文血统带进权威表；幂等，失败只 `warn`。
     fn migrate_legacy_audit(&self, conn: &Connection) {
         let legacy_dir = Path::new(&self.db_path)
             .parent()
@@ -324,7 +292,7 @@ impl SecurityDbState {
         meta::set_vault_id(&conn, vault_id).map_err(VaultError::Database)?;
         meta::set_anchor(&conn, anchor).map_err(VaultError::Database)?;
 
-        // 新建库同样要消费 pending：重置仓库后的事件只能在此时落库（I80 §4.5）。
+        // 新建库同样要消费 pending：重置仓库后的事件只能在此时落库。
         self.flush_pending_audit(&conn);
         self.sweep_audit(&conn);
 
@@ -566,8 +534,7 @@ impl SecurityDbState {
     }
 
     pub(super) fn backup_dir_for(db_path: &Path) -> Result<PathBuf, VaultError> {
-        // 备份目录以安全库所在目录为根：路径必须是绝对路径且父目录非空，
-        // 否则 `backups/` 会落到进程 cwd，产生调用方不可见的副本。
+        // 备份目录以安全库所在目录为根：路径必须绝对且父目录非空，否则 `backups/` 会落到进程 cwd。
         let parent = db_path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -604,11 +571,7 @@ impl SecurityDbState {
         Ok(removed)
     }
 
-    /// `E8` 的对外裁剪入口（T3）：按备份目录重新计数后裁到 `keep` 份。
-    ///
-    /// 三条纪律：①`keep` 至少 1，任何情况下都保留最新一份（§5.5 `E8` 行「不得删最新一份」）；
-    /// ②只按 `BACKUP_PREFIX` / `BACKUP_SUFFIX` 匹配，跳符号链接与非常规文件；
-    /// ③目录不存在是正常空态（全零），单份删除失败只计数不中断（`partial` 语义）。
+    /// 按备份目录重新计数后裁到 `keep` 份（至少 1），只认备份文件名；目录不存在是正常空态。
     pub fn prune_backups_to(db_path: &Path, keep: usize) -> Result<PruneReport, VaultError> {
         let backup_dir = Self::backup_dir_for(db_path)?;
         let keep = keep.max(1);
@@ -694,12 +657,10 @@ impl SecurityDbState {
         &self.db_path
     }
 
-    /// `E7`：安全库文件观测（只 `metadata`，不解锁、不开库、不复制）。
     pub fn db_file_stats(&self) -> std::io::Result<DirStats> {
         storage_stats::file_stats(Path::new(&self.db_path))
     }
 
-    /// `E8`：备份目录观测；口径与 `prune_backups` / `purge_backups` 一致（只认备份文件名）。
     pub fn backup_stats(&self) -> std::io::Result<DirStats> {
         let backup_dir = Self::backup_dir_for(Path::new(&self.db_path))
             .map_err(|error| std::io::Error::other(error.to_string()))?;

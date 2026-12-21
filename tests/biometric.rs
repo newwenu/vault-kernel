@@ -155,7 +155,6 @@ fn audit_reasons(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
         .collect()
 }
 
-/// T-B1：`rotate_dek` 删除 `vault-payload` 失败 → 中止，`dekVersion` 不递增。
 #[test]
 fn t_b1_rotate_aborts_when_payload_delete_fails() {
     let (path, db, repo) = setup();
@@ -176,7 +175,6 @@ fn t_b1_rotate_aborts_when_payload_delete_fails() {
     cleanup(&path);
 }
 
-/// I13：`rotate_dek` 后旧凭据全部删除；旧 payload 无法解出新 `dek`，必须重新注册。
 #[test]
 fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
     let (path, db, repo) = setup();
@@ -184,7 +182,6 @@ fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
     db.enroll_biometric_with_hint(&store, || {}).unwrap();
     assert!(db.is_biometric_enrolled(&store).unwrap());
 
-    // 模拟攻击者保留了轮换前的全部凭据副本。
     let stale = MockStore::new();
     for key in ALL_KEY_IDS {
         if let Ok(data) = store.get_key(key) {
@@ -220,7 +217,6 @@ fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
     cleanup(&path);
 }
 
-/// T-B2：`reset_repository` 后 4 个 key id 全部不存在，且文件已删除。
 #[test]
 fn t_b2_reset_clears_all_biometric_entries() {
     let (path, db, _repo) = setup();
@@ -268,7 +264,6 @@ fn t_b2_reset_clears_all_biometric_entries() {
     cleanup(&path);
 }
 
-/// T-B3：注入 `delete_key` 失败 → 重置中止，`.vault-meta` / `security.db` / `entries/` 均保留。
 #[test]
 fn t_b3_reset_aborts_when_keystore_clear_fails() {
     let (path, db, _repo) = setup();
@@ -297,7 +292,6 @@ fn t_b3_reset_aborts_when_keystore_clear_fails() {
     cleanup(&path);
 }
 
-/// T-C11：keystore 不可用 → 生物识别 `BiometricUnavailable`，口令路径不受影响。
 #[test]
 fn t_c11_unavailable_keystore_reports_biometric_unavailable() {
     let (path, db, repo) = setup();
@@ -328,7 +322,7 @@ fn t_c11_unavailable_keystore_reports_biometric_unavailable() {
     cleanup(&path);
 }
 
-/// T-C11：ACL 不满足 → 注册返回 `BiometricUnavailable`，禁止静默降级。
+/// ACL 不满足时注册必须报错，禁止静默降级为口令路径。
 #[test]
 fn t_c11_unsatisfied_acl_rejects_enrollment() {
     let (path, db, _repo) = setup();
@@ -347,9 +341,8 @@ fn t_c11_unsatisfied_acl_rejects_enrollment() {
     cleanup(&path);
 }
 
-/// T-B5：篡改 `vault-payload` 使解密失败 → `BiometricReset`，不是 `VaultError::Crypto`。
 #[test]
-fn t_b5_tampered_payload_maps_to_biometric_reset() {
+fn t_b5_tampered_payload_reports_biometric_reset() {
     let (path, db, repo) = setup();
     let store = MockStore::new();
     db.enroll_biometric_with_hint(&store, || {}).unwrap();
@@ -367,7 +360,6 @@ fn t_b5_tampered_payload_maps_to_biometric_reset() {
     cleanup(&path);
 }
 
-/// T-B6：payload 与当前 `dek` / `dbKey` 不匹配 → `BiometricReset`，不得用错误密钥开库。
 #[test]
 fn t_b6_mismatched_payload_maps_to_biometric_reset() {
     let (path, db, repo) = setup();
@@ -393,7 +385,6 @@ fn t_b6_mismatched_payload_maps_to_biometric_reset() {
     cleanup(&path);
 }
 
-/// T-B4（Windows）：改 `vault-sig-hash` → `BiometricReset`，审计 `sig_changed`，不进入解锁。
 #[cfg(target_os = "windows")]
 #[test]
 fn t_b4_sig_hash_mismatch_maps_to_biometric_reset() {

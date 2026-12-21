@@ -1,14 +1,10 @@
-//! 安全域受管目录的观测快照（I61 §3.10）：条目 `E7` / `E8` 共用同一口径。
-//!
-//! 只读、幂等、不持锁：管理器在 `spawn_blocking` 里调用，超时后线程仍会跑完，
-//! 因此这里不碰 `SecurityDbState::session` 锁，也不做任何写入。
+//! 安全域受管目录的观测快照，条目 `E7`–`E10` 共用同一口径。
+//! 只读、幂等、不持锁：管理器在 `spawn_blocking` 里调用且超时后线程仍会跑完，故不碰 `session` 锁。
 
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-/// 观测快照：`bytes` / `count` 与 `oldest_at` / `newest_at` 一次遍历同时给出。
-///
-/// 无文件时 `oldest_at` / `newest_at` 为 `None`，不是 `0`（§3.9）。
+/// 一次遍历同时给出 `bytes` / `count` 与时间区间；无文件时时间为 `None` 而非 `0`。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DirStats {
     pub bytes: u64,
@@ -17,10 +13,7 @@ pub struct DirStats {
     pub newest_at: Option<i64>,
 }
 
-/// 单文件观测：只 `metadata`，不开库、不读取内容（`E7`）。
-///
-/// 文件不存在返回全零（`missing` 语义）；其余失败返回错误类别由管理器降级为
-/// `unavailable`（文件正被替换 / 迁移，§7.1）。符号链接与非常规文件不计入。
+/// 单文件只 `metadata`，不开库、不读内容；不存在返回全零，其余失败由管理器降级为 `unavailable`。
 pub fn file_stats(path: &Path) -> std::io::Result<DirStats> {
     let meta = match std::fs::symlink_metadata(path) {
         Ok(meta) => meta,
@@ -37,9 +30,7 @@ pub fn file_stats(path: &Path) -> std::io::Result<DirStats> {
     Ok(stats)
 }
 
-/// 目录观测（`E8`）：只统计 `accept` 认可的文件名，口径与各自的清理函数一致。
-///
-/// 目录不存在是正常空态，返回全零而不是错误；符号链接与非常规文件跳过、不降级。
+/// 只统计 `accept` 认可的文件名，口径与各自的清理函数一致；目录不存在是正常空态。
 pub fn dir_stats<F>(dir: &Path, accept: F) -> std::io::Result<DirStats>
 where
     F: Fn(&Path) -> bool,
@@ -65,10 +56,7 @@ where
     Ok(stats)
 }
 
-/// 整棵子树的观测（`E9` / `E10`）：仓库与恢复副本都是多层目录。
-///
-/// 遍历规则与受管目录登记表的 `RecursiveTree` 覆盖一致：递归、跳符号链接、
-/// 跳非常规文件；目录不存在是正常空态。
+/// 递归、跳符号链接与非常规文件，与登记表的 `RecursiveTree` 覆盖一致。
 pub fn tree_stats(dir: &Path) -> std::io::Result<DirStats> {
     let mut stats = DirStats::default();
     walk_tree(dir, &mut stats)?;
@@ -100,7 +88,7 @@ fn walk_tree(dir: &Path, stats: &mut DirStats) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 伴生文件（SQLite 边车 / 部分写入残留）不计入条目数字（§3.9 包含范围）。
+/// SQLite 边车与部分写入残留不计入条目数字。
 const COMPANION_SUFFIXES: &[&str] = &["-journal", "-wal", "-shm", ".tmp", ".lock"];
 
 fn is_companion_file(path: &Path) -> bool {

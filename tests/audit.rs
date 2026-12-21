@@ -84,7 +84,6 @@ fn legacy_jsonl_rows(db: &SecurityDbState) -> i64 {
         .unwrap()
 }
 
-/// T-A1：锁库期事件只进内存 pending，解锁后落库，且时间戳是事件发生时刻（INV3 / V3）。
 #[test]
 fn t_a1_locked_events_flush_on_unlock_with_event_time() {
     let path = temp_db_path();
@@ -111,7 +110,7 @@ fn t_a1_locked_events_flush_on_unlock_with_event_time() {
         recorded_at
     );
 
-    // V2 / INV3：同一场景下磁盘不得出现任何审计产物（目录或文件）。
+    // 同一场景下磁盘不得出现任何审计产物（目录或文件）。
     let parent = path.parent().unwrap();
     assert!(
         !parent.join("audit").exists(),
@@ -131,7 +130,6 @@ fn t_a1_locked_events_flush_on_unlock_with_event_time() {
     cleanup(&path);
 }
 
-/// T-A2：导出恢复纸面 → 库内有 `recovery_key_exported`（L1 即时写）。
 #[test]
 fn t_a2_export_recovery_key_writes_db_row() {
     let path = temp_db_path();
@@ -144,7 +142,6 @@ fn t_a2_export_recovery_key_writes_db_row() {
     cleanup(&path);
 }
 
-/// T-A3：改密 → 库内有 `master_password_change`，且没有 `recovery_key_invalidated`。
 #[test]
 fn t_a3_change_password_writes_db_without_invalidated() {
     let path = temp_db_path();
@@ -159,7 +156,6 @@ fn t_a3_change_password_writes_db_without_invalidated() {
     cleanup(&path);
 }
 
-/// T-A4：轮换数据密钥 → 库内有 `dek_rotated`。
 #[test]
 fn t_a4_rotate_dek_writes_db_row() {
     let path = temp_db_path();
@@ -201,7 +197,6 @@ impl BiometricKeyStore for EmptyKeyStore {
     }
 }
 
-/// 生物识别解锁失败 → `biometric_failed{reason}` 进 pending，解锁后按原因聚合成一行。
 struct FailingKeyStore {
     sig_hash: Vec<u8>,
 }
@@ -268,7 +263,6 @@ fn t_a5_biometric_failure_is_aggregated_on_unlock() {
     cleanup(&path);
 }
 
-/// T-A6：重置仓库 → pending 里的 `vault_repository_reset` 在下一次初始化时落库（V4）。
 #[test]
 fn t_a6_repository_reset_flushes_on_next_init() {
     let path = temp_db_path();
@@ -293,7 +287,6 @@ fn t_a6_repository_reset_flushes_on_next_init() {
     cleanup(&path);
 }
 
-/// T-A7：锁库期连续 N 次解锁失败 → 解锁后只有一行 `wrong_password:N`（V1）。
 #[test]
 fn t_a7_unlock_failures_aggregate_into_one_row() {
     let path = temp_db_path();
@@ -313,7 +306,7 @@ fn t_a7_unlock_failures_aggregate_into_one_row() {
     cleanup(&path);
 }
 
-/// T-A8：不同失败原因分别聚合，不同原因不得合并（聚合键是原因）。
+/// 不同失败原因分别聚合，不同原因不得合并（聚合键是原因）。
 #[test]
 fn t_a8_biometric_failures_aggregate_per_reason() {
     let path = temp_db_path();
@@ -338,7 +331,7 @@ fn t_a8_biometric_failures_aggregate_per_reason() {
     cleanup(&path);
 }
 
-/// T-A9：SSH 批量移除溢出 → 16 条指纹 + 1 条 `dropped:4`，丢最旧（V6 / INV3）。
+/// SSH 批量移除溢出 → 16 条指纹 + 1 条 `dropped:4`，丢最旧。
 #[test]
 fn t_a9_ssh_pending_overflow_keeps_newest_and_reports_dropped() {
     let path = temp_db_path();
@@ -375,7 +368,7 @@ fn t_a9_ssh_pending_overflow_keeps_newest_and_reports_dropped() {
     cleanup(&path);
 }
 
-/// T-A10：one-shot 队列溢出同样丢最旧并写丢弃计数（上限与 SSH 独立）。
+/// one-shot 队列溢出同样丢最旧并写丢弃计数（上限与 SSH 独立）。
 #[test]
 fn t_a10_one_shot_pending_overflow_reports_dropped() {
     let path = temp_db_path();
@@ -404,7 +397,7 @@ fn t_a10_one_shot_pending_overflow_reports_dropped() {
     cleanup(&path);
 }
 
-/// T-A11：flush 失败 → 整批回滚、pending 保留，下次解锁重写，表内不出现半批行（V7）。
+/// flush 失败 → 整批回滚、pending 保留，下次解锁重写，表内不出现半批行。
 #[test]
 fn t_a11_flush_failure_keeps_pending_for_retry() {
     let path = temp_db_path();
@@ -456,7 +449,6 @@ fn t_a11_flush_failure_keeps_pending_for_retry() {
     cleanup(&path);
 }
 
-/// T-A12：升级迁移一次性删除 `security/audit` 与 `jsonl-` 历史行，且幂等（V10 / V15）。
 #[test]
 fn t_a12_legacy_audit_is_migrated_once() {
     let path = temp_db_path();
@@ -494,7 +486,7 @@ fn t_a12_legacy_audit_is_migrated_once() {
     cleanup(&path);
 }
 
-/// T-A13：保留期清扫边界 —— `0` 不删、边界行保留、只删窗口外（INV8 / V8）。
+/// 保留期清扫边界 —— `0` 不删、边界行保留、只删窗口外。
 #[test]
 fn t_a13_retention_sweep_boundaries() {
     let path = temp_db_path();
@@ -551,7 +543,6 @@ fn t_a13_retention_sweep_boundaries() {
     cleanup(&path);
 }
 
-/// T-A14：解锁触发的清扫按「当前时间减保留期」判定，不引入策略生效时刻（X7）。
 #[test]
 fn t_a14_unlock_sweeps_rows_outside_retention_window() {
     let path = temp_db_path();
@@ -591,7 +582,7 @@ fn t_a14_unlock_sweeps_rows_outside_retention_window() {
     cleanup(&path);
 }
 
-/// T-A15：审计内容不含密钥、口令、恢复码（INV4）。
+/// 审计内容不含密钥、口令、恢复码。
 #[test]
 fn t_a15_no_secrets_in_audit() {
     let path = temp_db_path();
@@ -618,7 +609,7 @@ fn t_a15_no_secrets_in_audit() {
     cleanup(&path);
 }
 
-/// T-A16：明文出口审计用路径摘要，不含明文路径。
+/// 明文出口审计用路径摘要，不含明文路径。
 #[test]
 fn t_a16_export_detail_uses_path_digest() {
     use assistant_vault::audit::{parse_detail, path_digest, ParsedDetail};
@@ -644,7 +635,6 @@ fn t_a16_export_detail_uses_path_digest() {
     );
 }
 
-/// 规格 §2.7.2：全部事件变体的 Display 串互不相同（词表唯一）。
 #[test]
 fn audit_event_names_unique() {
     let names: Vec<String> = assistant_vault::audit::ALL_EVENTS
@@ -667,7 +657,6 @@ fn audit_event_names_unique() {
     );
 }
 
-/// 规格 §2.6：查询接口参数化 + 同毫秒稳定次级排序 + limit 夹取。
 #[test]
 fn t_a20_query_log_filters_and_orders_deterministically() {
     let path = temp_db_path();
@@ -727,7 +716,7 @@ fn t_a20_query_log_filters_and_orders_deterministically() {
     cleanup(&path);
 }
 
-/// 规格 §2.4（F14）：`{label}:{n}` 与 `{entryId}:{n}` 必须按首段是否 UUID 区分。
+/// `{label}:{n}` 与 `{entryId}:{n}` 必须按首段是否 UUID 区分。
 #[test]
 fn t_a31_label_count_is_distinguished_from_entry_count() {
     use assistant_vault::audit::{parse_detail, ParsedDetail};
@@ -767,7 +756,7 @@ fn t_a31_label_count_is_distinguished_from_entry_count() {
     );
 }
 
-/// 规格 §2.4 消歧规则：detail → entryId 必须按段数与首段封闭标签有序匹配。
+/// 规格消歧规则：detail → entryId 必须按段数与首段封闭标签有序匹配。
 #[test]
 fn t_a21_detail_entry_id_follows_disambiguation_rules() {
     use assistant_vault::audit::detail_entry_id;
@@ -808,7 +797,6 @@ fn t_a21_detail_entry_id_follows_disambiguation_rules() {
     assert_eq!(detail_entry_id("unknown"), None, "哨兵值不对应真实条目");
 }
 
-/// 规格 §2.4：冲突揭示 detail 固定 5 段，路径只以摘要出现。
 #[test]
 fn t_a22_conflict_audit_detail_is_well_formed() {
     use assistant_vault::sync_engine::conflict_audit_detail;
@@ -833,7 +821,7 @@ fn t_a22_conflict_audit_detail_is_well_formed() {
     assert_eq!(
         assistant_vault::audit::detail_entry_id(&detail).as_deref(),
         Some(id),
-        "冲突行必须能被 §2.4 规则解析回 entryId"
+        "冲突行必须能被规则解析回 entryId"
     );
 
     let bad_path = conflict_audit_detail("entries/a:b.enc", "remote", "notes", false);
@@ -867,7 +855,7 @@ fn t_a22_conflict_audit_detail_is_well_formed() {
     );
 }
 
-/// 规格 §2.4「入参校验前置」：限流分支写未校验前端 ID 前必须收敛为 UUID 或 `unknown`。
+/// 规格「入参校验前置」：限流分支写未校验前端 ID 前必须收敛为 UUID 或 `unknown`。
 #[test]
 fn t_a23_rate_limited_id_is_sanitized() {
     use assistant_vault::audit::sanitized_entry_id;
@@ -883,7 +871,6 @@ fn t_a23_rate_limited_id_is_sanitized() {
     }
 }
 
-/// 规格 §2.4（R14）：`dek_rotated` 的 detail 必须是 `{old}:{new}:{count}` 三段纯数字。
 #[test]
 fn t_a24_dek_rotated_detail_is_three_numeric_segments() {
     use assistant_vault::audit::{parse_detail, ParsedDetail};
@@ -917,7 +904,6 @@ fn t_a24_dek_rotated_detail_is_three_numeric_segments() {
     cleanup(&path);
 }
 
-/// 规格 §2.4（R15）：批量删除必须逐条写 `{entryId}@{source}`，不得只写来源标签。
 #[test]
 fn t_a25_batch_delete_detail_is_entry_id_at_source() {
     use assistant_vault::audit::{parse_detail, ParsedDetail};
@@ -960,7 +946,6 @@ fn t_a25_batch_delete_detail_is_entry_id_at_source() {
     cleanup(&path);
 }
 
-/// 规格 §2.4：导出成功（3 段）与失败（4 段 `:failed`）不得互串，畸形段数原样兜底。
 #[test]
 fn t_a26_export_detail_forms_do_not_mix() {
     use assistant_vault::audit::{parse_detail, ParsedDetail};
@@ -995,7 +980,7 @@ fn t_a26_export_detail_forms_do_not_mix() {
     ));
 }
 
-/// 规格 §2.4（R13）：`{entryId}:{count}` 与 `{tag}:{entryId}` 必须按首段封闭标签区分。
+/// `{entryId}:{count}` 与 `{tag}:{entryId}` 必须按首段封闭标签区分。
 #[test]
 fn t_a27_hibp_and_tagged_details_disambiguate() {
     use assistant_vault::audit::{parse_detail, ParsedDetail};
@@ -1029,7 +1014,7 @@ fn t_a27_hibp_and_tagged_details_disambiguate() {
     );
 }
 
-/// 规格 §2.4：SSH 指纹入参必须收敛到 `SHA256:{digest}`，其余一律 `unknown`。
+/// 规格：SSH 指纹入参必须收敛到 `SHA256:{digest}`，其余一律 `unknown`。
 #[test]
 fn t_a28_fingerprint_detail_is_sanitized_and_parsed() {
     use assistant_vault::audit::{parse_detail, sanitized_fingerprint, ParsedDetail};
@@ -1061,9 +1046,7 @@ fn t_a28_fingerprint_detail_is_sanitized_and_parsed() {
 
 const SAMPLE_ID: &str = "11111111-1111-4111-8111-111111111111";
 
-/// 每个事件的样本 detail（规格 §2.4 五形态 + 非条目形态）。
-///
-/// 穷尽 match：新增事件漏补样本会直接编译失败，强于运行期测试失败（§2.7.2 三张表一致性）。
+/// 穷尽 match：新增事件漏补样本会直接编译失败，强于运行期测试失败。
 fn sample_detail(event: AuditEvent) -> Option<&'static str> {
     match event {
         AuditEvent::VaultUnlock => None,
@@ -1099,7 +1082,7 @@ fn sample_detail(event: AuditEvent) -> Option<&'static str> {
     }
 }
 
-/// 规格 §2.4 / §2.7.2：每个事件的样本 detail 必须落在文法形态集合内，且含条目 ID 者必须可解析。
+/// 规格：每个事件的样本 detail 必须落在文法形态集合内，且含条目 ID 者必须可解析。
 #[test]
 fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
     use assistant_vault::audit::{detail_entry_id, parse_detail, ParsedDetail};
@@ -1111,7 +1094,7 @@ fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
         let parsed = parse_detail(detail);
         assert!(
             !matches!(parsed, ParsedDetail::Raw(_)),
-            "事件 {} 的样本 detail 不在 §2.4 形态集合内: {detail} -> {parsed:?}",
+            "事件 {} 的样本 detail 不在形态集合内: {detail} -> {parsed:?}",
             event
         );
         if detail.contains(SAMPLE_ID) {
@@ -1125,7 +1108,7 @@ fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
     }
 }
 
-/// 规格 §4（INV6）：审计写入失败只 `warn`，既 panic 也不阻断业务。
+/// 审计写入失败只 `warn`，既不 panic 也不阻断业务。
 #[test]
 fn t_a30_audit_write_failure_does_not_block() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();

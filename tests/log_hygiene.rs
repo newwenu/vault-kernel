@@ -93,7 +93,7 @@ fn log_macro_bodies(text: &str) -> Vec<String> {
     bodies
 }
 
-/// T-R11：任何日志/错误消息都不得拼接密钥材料或明文字段。
+/// 任何日志/错误消息都不得拼接密钥材料或明文字段。
 #[test]
 fn t_r11_logs_never_interpolate_key_material() {
     let root = src_tauri_root();

@@ -330,7 +330,7 @@ fn vault_crate_does_not_reference_core_conf_groups() {
 
     assert!(
         offenders.is_empty(),
-        "assistant-vault 不得引用核心配置组（R9 禁止跨组依赖）: {:?}",
+        "assistant-vault 不得引用核心配置组（禁止跨组依赖）: {:?}",
         offenders
     );
 }

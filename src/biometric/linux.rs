@@ -148,7 +148,7 @@ impl BiometricKeyStore for LibsecretKeyStore {
     }
 
     fn acl_satisfied(&self) -> Result<bool, VaultError> {
-        // R9：libsecret 的访问控制由系统 keyring 守护进程提供（绑定会话锁）。
+        // libsecret 的访问控制由系统 keyring 守护进程提供（绑定会话锁）。
         // 无可用守护进程即视为 ACL 不满足，禁止静默降级为明文存储。
         self.is_available()
     }

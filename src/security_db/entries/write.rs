@@ -51,7 +51,7 @@ impl SecurityDbState {
 
     /// 批量软删除：`source` 是**来源标签**（如 `remote`），不是整条 `detail`。
     ///
-    /// 每条成功删除的行各写一行 `vault_entry_deleted`，`detail` 为 `{entryId}@{source}`（规格 §2.4）：
+    /// 每条成功删除的行各写一行 `vault_entry_deleted`，`detail` 为 `{entryId}@{source}`：
     /// 条目 ID 必须落在可定位固定段，否则面板无法按条目检索。
     pub fn delete_entries_tx(
         &self,

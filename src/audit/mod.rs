@@ -43,9 +43,7 @@ pub enum AuditEvent {
     VaultEntriesImported,
 }
 
-/// 全部事件变体（规格 §2.7.2 词表断言与前端字典一致性测试的唯一事实来源）。
-///
-/// 新增变体必须同步加到这里，否则 `audit_event_names_unique` 与字典一致性测试都会漏掉它。
+/// 全部事件变体：新增变体必须同步加到这里，否则名称唯一性与字典一致性测试都会漏掉它。
 pub const ALL_EVENTS: &[AuditEvent] = &[
     AuditEvent::VaultUnlock,
     AuditEvent::VaultUnlockFailed,
@@ -116,9 +114,7 @@ impl fmt::Display for AuditEvent {
     }
 }
 
-/// 审计唯一入口：写 `security_audit_log`。
-///
-/// 返回 `()`：审计失败只 `warn`，从类型上消除调用方用 `?` 传播的可能（规格 §4）。
+/// 审计唯一入口：写 `security_audit_log`；返回 `()` 且失败只 `warn`，调用方无法用 `?` 传播。
 pub fn log(conn: &Connection, event: AuditEvent, detail: Option<&str>) {
     let _ = write_db_at(conn, event, detail, crate::types::now_millis());
 }
@@ -144,13 +140,8 @@ pub(crate) fn write_db_at(
     Ok(())
 }
 
-/// `security_audit_log` 的保留期清扫（I80 §4.6）。
-///
-/// `retention_days == 0` 不删任何行；否则只删 `timestamp < now - days * 86_400_000` 的行，
-/// 边界行（`timestamp == cutoff`）保留。**禁止**引入「策略生效时刻」下界：
-/// 该值每次启动都被重盖章为当前时刻，拿它当下界会让清扫永远空转。
-///
-/// `now_millis` 由调用方注入，便于单测确定性验证边界。
+/// 清扫 `security_audit_log`：`retention_days == 0` 不删任何行，边界行保留。
+/// 禁止拿「策略生效时刻」当下界——它每次启动重盖章为当前时刻，清扫会永远空转。
 pub fn sweep_audit_retention(
     conn: &Connection,
     now_millis: i64,
@@ -230,8 +221,8 @@ pub fn sanitized_entry_id(candidate: &str) -> String {
     uuid_id(candidate).unwrap_or_else(|| UNKNOWN_SEGMENT.to_string())
 }
 
-/// SSH 指纹入参写入 `detail` 前的形态校验：只接受 `SHA256:{base64}`（本应用唯一生成的指纹形态），
-/// 其余（含 `MD5:` 冒号分段形态与任意前端串）一律收敛为封闭哨兵值。
+/// SSH 指纹写入 `detail` 前只接受本应用生成的 `SHA256:{base64}`；
+/// 其余（含 `MD5:` 冒号分段与任意前端串）一律收敛为封闭哨兵值。
 pub fn sanitized_fingerprint(candidate: &str) -> String {
     match candidate.split_once(':') {
         Some(("SHA256", digest)) if is_base64_digest(digest) => candidate.to_string(),
@@ -239,7 +230,7 @@ pub fn sanitized_fingerprint(candidate: &str) -> String {
     }
 }
 
-/// §2.4 的 `detail` 结构形态；`Raw` 表示无法归类，前端按原文兜底展示。
+/// `detail` 结构形态；`Raw` 表示无法归类，前端按原文兜底展示。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParsedDetail {
     Empty,
@@ -257,7 +248,7 @@ pub enum ParsedDetail {
         entry_id: Option<String>,
         count: i64,
     },
-    /// `{label}:{n}`：首段是标签而非 UUID（锁库期聚合计数的 detail 形态，I80 §4.4）。
+    /// `{label}:{n}`：首段是标签而非 UUID（锁库期聚合计数的 detail 形态）。
     LabelCount {
         label: String,
         count: i64,
@@ -287,7 +278,7 @@ pub enum ParsedDetail {
     Raw(String),
 }
 
-/// 按 §2.4 的消歧规则解析 `detail`：段数 + 首段封闭标签有序匹配，禁止只按「第二段是否数字」单条判断。
+/// 按消歧规则解析 `detail`：段数 + 首段封闭标签有序匹配，禁止只按「第二段是否数字」单条判断。
 pub fn parse_detail(detail: &str) -> ParsedDetail {
     if detail.is_empty() {
         return ParsedDetail::Empty;
@@ -395,7 +386,6 @@ pub fn parse_detail(detail: &str) -> ParsedDetail {
     ParsedDetail::Raw(detail.to_string())
 }
 
-/// 按 §2.4 消歧规则从 `detail` 提取条目 ID；无法定位时返回 `None`。
 pub fn detail_entry_id(detail: &str) -> Option<String> {
     match parse_detail(detail) {
         ParsedDetail::EntryId(id) => Some(id),

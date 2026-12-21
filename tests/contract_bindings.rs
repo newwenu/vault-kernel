@@ -1,12 +1,5 @@
-// 参考: docs/store/I110-contract-gen-convergence-spec.md §4 S4 — 双用例（ignore 写盘 + 非 ignore 比对）
-//
-// DTO 派生 `TS` 但**不带** `export` / `export_to`：decl 表由本文件持有，组装、清单与
-// 路径锚统一来自 `assistant-contract`（R5 / R7）。生成物路径从清单取，不在本文件内
-// 硬编码（AC17）。
-//
-// 生成物沿用 ts-rs 原生口径（头部含 `import type { JsonValue }` 行、条目之间空一行），
-// 因此走 `render::assemble_variant`，保证迁移前后逐字节一致；真源集合覆盖 `src/dto`
-// 与 `src/shared` 两棵子树（F3 双向差集）。
+// DTO 派生 `TS` 但不带 `export`：decl 表由本文件持有，生成物路径从清单取，不硬编码。
+// 生成物沿用 ts-rs 原生口径（`JsonValue` import 行 + 条目间空行），故走 `assemble_documented`。
 
 use std::path::Path;
 
@@ -104,7 +97,6 @@ fn entries() -> Vec<(Option<String>, String)> {
     ]
 }
 
-/// 渲染 + F3 / F4 断言：decl 表非空 / 唯一 / 与 crate 源码派生类型集合双向相等。
 fn render_contract() -> Result<String, String> {
     let entries = entries();
     let declarations: Vec<String> = entries.iter().map(|(_, decl)| decl.clone()).collect();

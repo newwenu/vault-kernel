@@ -15,10 +15,10 @@ mod remote_admin;
 
 pub use preview::mask_entry_preview;
 
-/// 冲突揭示审计 `detail` 的字段封闭集合（§2.4）：自定义字段名一律收敛为 `customFields`。
+/// 冲突揭示审计 `detail` 的字段封闭集合：自定义字段名一律收敛为 `customFields`。
 pub const CONFLICT_FIELD_LABELS: [&str; 4] = ["password", "notes", "totp", "customFields"];
 
-/// 拼装 `conflict:{entryId}:{side}:{field}:{pathDigest}`（§2.4 固定 5 段）。
+/// 拼装 `conflict:{entryId}:{side}:{field}:{pathDigest}`。
 ///
 /// `resolved` 表示调用点是否已完成字段解析：揭示成功后的非标准字段名必然是真实的自定义字段，
 /// 可安全收敛为 `customFields`；限流分支在任何解析之前触发，无法区分「自定义字段」与畸形入参，

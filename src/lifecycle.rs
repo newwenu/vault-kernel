@@ -44,8 +44,8 @@ pub fn initialize(
     repo.check_repository_layout()
         .map_err(|e| VaultError::Other(e.to_string()))?;
 
-    // 已有 `.vault-meta` 时禁止重新初始化：v1 库在此报 UnsupportedVaultVersion，
-    // v2 库报 AlreadyExists。否则初始化会静默覆盖旧仓库（v1 条目随之变成孤儿）。
+    // 已有 `.vault-meta` 时禁止重新初始化（v1 报 UnsupportedVaultVersion、v2 报 AlreadyExists），
+    // 否则会静默覆盖旧仓库，v1 条目随之变成孤儿。
     if repo.meta_path().exists() {
         repo.read_vault_meta_v2()?;
         return Err(VaultError::AlreadyExists);
@@ -165,10 +165,8 @@ pub fn sync_write_meta(repo: &VaultFileManager, dek: &Dek) -> Result<VaultMetaFi
     Ok(meta)
 }
 
-/// 本地写完 `.vault-meta` 后必须前移本机 anchor（key §4.6 `revision += 1`）。
-///
-/// 调用点必须在**事务回调之外**：事务回调持有 session 锁，`refresh_anchor`
-/// 内部要重新取锁，`std::sync::Mutex` 不可重入会自锁死。
+/// 调用点必须在**事务回调之外**：回调持有 session 锁，而本函数内部重新取锁，
+/// `std::sync::Mutex` 不可重入会自锁死。
 pub fn refresh_anchor(state: &SecurityDbState, repo: &VaultFileManager) -> Result<(), VaultError> {
     let meta = repo.read_vault_meta_v2()?;
     state.refresh_anchor(&repo.meta_file_hash()?, meta.dek_version)
@@ -202,8 +200,8 @@ pub fn rotate_dek(
     repo: &VaultFileManager,
     key_store: &dyn BiometricKeyStore,
 ) -> Result<RecoveryKeyDto, VaultError> {
-    // 前置守卫：轮换必须发生在口令会话中（生物识别/恢复码会话没有 KEK，
-    // 无法重包 dek）。此检查不持有会话锁，避免与后续步骤的自锁。
+    // 生物识别/恢复码会话没有 KEK，无法重包 dek，故轮换必须发生在口令会话中；
+    // 此检查不持有会话锁，避免与后续步骤自锁。
     state.with_session(|session| {
         if session.kek().is_none() {
             return Err(VaultError::Validation(
@@ -213,8 +211,7 @@ pub fn rotate_dek(
         Ok(())
     })?;
 
-    // 第 1 步：先吊销生物识别凭据。`vault-payload` 删除失败必须中止，
-    // 否则旧 dek 仍可被生物识别解出，轮换等于没做（R8）。
+    // 先吊销生物识别凭据：`vault-payload` 删除失败必须中止，否则旧 dek 仍可被生物识别解出。
     state.revoke_biometric_for_rotation(key_store)?;
 
     let meta = repo.read_vault_meta_v2()?;
@@ -240,11 +237,9 @@ pub fn rotate_dek(
             )
         })?;
 
-        // 第 3 步：条目文件全量重加密（先写 `<id>.tmp`，全部成功才批量 rename）
         repo.reencrypt_entries(&session.dek, &dek_new, dek_version_new)
             .map_err(sync_error_to_vault_error)?;
 
-        // 第 4 步：本机库加密列换钥（含墓碑行，事务内完成，失败整体回滚）
         let tx = session
             .conn
             .unchecked_transaction()
@@ -258,7 +253,6 @@ pub fn rotate_dek(
         tx.commit()
             .map_err(|e| VaultError::Database(e.to_string()))?;
 
-        // 第 5 步：用当前 KEK 重新包住 dek_new（AAD 带新 dekVersion）
         let slot = meta
             .slots
             .iter()
@@ -272,7 +266,6 @@ pub fn rotate_dek(
         );
         let wrapped_new = seal_dek(kek, &dek_new, &aad_new)?;
 
-        // 第 6 步：新 meta —— 新 slot、dekVersion+1、清空 recovery_backup、全量重算 manifest
         let mut meta_new = meta.clone();
         meta_new.dek_version = dek_version_new;
         meta_new.slots = vec![VaultSlot {
@@ -286,7 +279,6 @@ pub fn rotate_dek(
         meta_new.manifest = repo.compute_manifest(dek_version_new)?;
         meta_new.recovery_backup = None;
 
-        // 第 7 步：写 meta 即提交点，随后推进 anchor
         repo.write_vault_meta_v2(&mut meta_new, &meta_key_new)?;
         let meta_hash = repo.meta_file_hash()?;
         let revision = crate::security_db::meta::get_anchor(&session.conn)
@@ -311,8 +303,7 @@ pub fn rotate_dek(
             )),
         );
 
-        // 第 8 步：本机库 rekey。失败不致命 —— 本机库是可重建缓存，
-        // 下次解锁会因 dbKey 不匹配走 `rebuild_local_db`。
+        // 本机库 rekey 失败不致命：本机库是可重建缓存，下次解锁会因 dbKey 不匹配走 `rebuild_local_db`。
         if let Err(err) =
             crate::security_db::rekey::rotate_local_db_key(&session.conn, &db_key_new)
         {
@@ -330,7 +321,6 @@ pub fn rotate_dek(
         Ok(())
     })?;
 
-    // 第 9 步：返回新纸面恢复码；生物识别已吊销，由 UI 引导重新注册
     log::info!("DEK rotated to version {}", dek_version_new);
     Ok(RecoveryKeyDto {
         paper_key,

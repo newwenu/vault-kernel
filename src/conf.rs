@@ -2,9 +2,9 @@ use assistant_config::conf_group::{ConfGroup, LoadPolicy};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// 自动锁定分钟数上限（24 小时）。
+/// 上限 24 小时。
 pub const MAX_AUTO_LOCK_MINUTES: u16 = 24 * 60;
-/// 剪贴板自动清除秒数上限（10 分钟）。
+/// 上限 10 分钟。
 pub const MAX_CLIPBOARD_CLEAR_SECONDS: u16 = 600;
 
 fn default_true() -> bool {
@@ -19,7 +19,6 @@ fn default_vault_clipboard_clear_seconds() -> u16 {
     30
 }
 
-/// 保险库加密算法（封闭集合）。
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum VaultCipherAlgorithm {
     #[serde(rename = "aes256Gcm")]
@@ -153,19 +152,14 @@ impl ConfGroup for VaultConf {
     const FILE_NAME: &'static str = "vault-config.json";
     const LOAD_POLICY: LoadPolicy = LoadPolicy::Strict;
 
-    /// 配置文件落在安全域目录 `<data>/security/`，与分区其它落点同目录：
-    /// 条目的首段必须等于分区首段（`SectionRegistry::register` 校验），因此不能再放配置基根。
-    ///
-    /// 数据基根由启动构造点注入（`assistant_config::paths`），库侧不自算系统目录。
-    ///
-    /// 旧位置 `<config>/vault-config.json` 不迁移：留在盘上即视为未登记余量（不做搬家）。
+    /// 首段必须等于分区首段（`SectionRegistry::register` 校验），故与分区其它落点同目录。
+    /// 旧位置 `<config>/vault-config.json` 不迁移：留在盘上即视为未登记余量。
     fn get_conf_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
         let data = assistant_config::paths::require()?;
         Ok(data.data().join(crate::storage_section::SEGMENT))
     }
 
-    /// 若同目录存在 `config.json`（历史布局），从其接管 vault 字段；新位置
-    /// `<data>/security/` 下没有该文件，首次启用即从默认值开始（旧位置文件不做迁移）。
+    /// 历史布局：从同目录 `config.json` 接管 vault 字段；新位置下无此文件，首次启用即用默认值。
     fn adopt_legacy(vault_path: &Path) -> Option<Self> {
         let legacy_path = vault_path.parent()?.join("config.json");
         let contents = std::fs::read_to_string(legacy_path).ok()?;
@@ -174,7 +168,6 @@ impl ConfGroup for VaultConf {
     }
 
     fn validate(&self) -> Result<(), String> {
-        // 加密算法已是封闭枚举，非法值会在反序列化阶段被拒绝。
         if self.vault_auto_lock_minutes > MAX_AUTO_LOCK_MINUTES {
             return Err(format!(
                 "vault_auto_lock_minutes must be <= {} (0 disables auto-lock), got {}",

@@ -528,7 +528,7 @@ fn frontend_error_codes() -> Vec<String> {
 /// 从生成契约读错误码全集：`vaultError.ts` 的镜像表必须覆盖 Rust 侧全部变体，
 /// 而生成物由 `npm run contract:gen` 从 `VaultErrorCode` 派生，比手写清单更不易过期。
 ///
-/// 生成物路径从清单取（AC17），不在本文件内硬编码。
+/// 生成物路径从清单取，不在本文件内硬编码。
 fn generated_error_codes() -> Vec<String> {
     let manifest = assistant_contract::manifest::load().expect("清单可加载");
     let output =

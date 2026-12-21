@@ -249,7 +249,7 @@ impl VaultFileManager {
 }
 
 /// 只读取条目文件声明的 `dekVersion`，不触碰密文。
-/// 供历史预览判定「旧代条目已不可读」使用（sync-crypto-spec §2.6）。
+/// 供历史预览判定「旧代条目已不可读」使用。
 pub fn peek_entry_dek_version(content: &str) -> Result<u32, SyncError> {
     let value: serde_json::Value = serde_json::from_str(content)
         .map_err(|e| SyncError::EntryCorrupted(format!("unparsable entry file: {}", e)))?;

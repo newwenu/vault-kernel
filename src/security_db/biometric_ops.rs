@@ -41,10 +41,7 @@ const BIOMETRIC_CIPHER: CipherAlgorithm = CipherAlgorithm::Aes256Gcm;
 
 const PAYLOAD_AAD: &[u8] = b"";
 
-/// 失败原因：封闭集合，禁止自由文本进审计。
-///
-/// 生物识别失败一律进 pending（I80 §4.4）：即使当时已解锁，也由下次解锁 flush 统一入库，
-/// 保证「同一失败原因」能被聚合计数，不在锁库期放大成逐条写库。
+/// 失败原因封闭集合，禁止自由文本进审计；失败一律进 pending，由下次解锁 flush 统一入库并按原因聚合。
 fn audit_failure(state: &SecurityDbState, reason: &'static str) {
     state.record_locked_event(AuditEvent::BiometricFailed, Some(reason));
 }
@@ -72,7 +69,6 @@ fn compute_fingerprint(payload: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
-/// 删除全部生物识别条目；任一失败返回首个错误。
 pub fn clear_all_biometric_entries(key_store: &dyn BiometricKeyStore) -> Result<(), VaultError> {
     let mut first_error: Option<VaultError> = None;
     for key_id in BIOMETRIC_KEY_IDS {
@@ -234,7 +230,7 @@ impl SecurityDbState {
         Ok(())
     }
 
-    /// R8：轮换 `dek` 前必须吊销凭据；`vault-payload` 删除失败即中止。
+    /// 轮换 `dek` 前必须吊销凭据；`vault-payload` 删除失败即中止。
     pub fn revoke_biometric_for_rotation(
         &self,
         key_store: &dyn BiometricKeyStore,
@@ -294,7 +290,6 @@ impl SecurityDbState {
             let has_wrapping = key_store.has_key(KEY_ID_WRAPPING_KEY)?;
             let has_payload = key_store.has_key(KEY_ID_PAYLOAD)?;
             if !has_wrapping || !has_payload {
-                // best-effort: 清理不一致的残留密钥，删除失败不改变本次一致性判定
                 let _ = key_store.delete_key(KEY_ID_WRAPPING_KEY);
                 let _ = key_store.delete_key(KEY_ID_PAYLOAD);
                 let _ = key_store.delete_key(KEY_ID_FINGERPRINT);

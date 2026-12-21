@@ -17,7 +17,7 @@ use security_framework_sys::base::{errSecDuplicateItem, errSecSuccess};
 
 pub struct TouchIdKeyStore;
 
-/// 钥匙串命名空间名由应用标识符派生（I100c R3）：发布构建派生值与
+/// 钥匙串命名空间名由应用标识符派生：发布构建派生值与
 /// `assistant-vault-biometric` 逐字一致，测试实例落独立钥匙串条目。
 fn service_name() -> String {
     format!(

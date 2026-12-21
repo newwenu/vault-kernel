@@ -31,7 +31,7 @@ fn audit_details(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
         .collect()
 }
 
-/// T-R1：解锁 → 锁定后会话被丢弃、连接与密钥不可再取。
+/// 解锁 → 锁定后会话被丢弃、连接与密钥不可再取。
 #[test]
 fn t_r1_lock_drops_session_conn_and_keys() {
     let path = temp_db_path();
@@ -53,7 +53,7 @@ fn t_r1_lock_drops_session_conn_and_keys() {
     cleanup(&path);
 }
 
-/// T-R2：锁定后任意业务命令返回 `Locked`，不返回部分结果。
+/// 锁定后任意业务命令返回 `Locked`，不返回部分结果。
 #[test]
 fn t_r2_business_commands_after_lock_return_locked() {
     let path = temp_db_path();
@@ -77,7 +77,7 @@ fn t_r2_business_commands_after_lock_return_locked() {
     cleanup(&path);
 }
 
-/// T-R3：锁定会推进 epoch，旧 epoch 的会话结果一律按 `Locked` 处理（不复用、不写入）。
+/// 锁定会推进 epoch，旧 epoch 的会话结果一律按 `Locked` 处理（不复用、不写入）。
 #[test]
 fn t_r3_lock_bumps_epoch_and_rejects_stale_session() {
     let path = temp_db_path();
@@ -104,7 +104,7 @@ fn t_r3_lock_bumps_epoch_and_rejects_stale_session() {
     cleanup(&path);
 }
 
-/// T-R4：解锁失败后仍为锁定态，且不残留连接 / dek。
+/// 解锁失败后仍为锁定态，且不残留连接 / dek。
 #[test]
 fn t_r4_failed_unlock_stays_locked_without_residue() {
     let path = temp_db_path();
@@ -127,7 +127,7 @@ fn t_r4_failed_unlock_stays_locked_without_residue() {
     cleanup(&path);
 }
 
-/// T-R8：屏幕锁事件走 `lock_session(ScreenLock)`，审计 detail 为 `screen_lock`。
+/// 屏幕锁事件走 `lock_session(ScreenLock)`，审计 detail 为 `screen_lock`。
 #[test]
 fn t_r8_screen_lock_writes_audit_with_reason() {
     let path = temp_db_path();
@@ -147,7 +147,7 @@ fn t_r8_screen_lock_writes_audit_with_reason() {
     cleanup(&path);
 }
 
-/// T-R9 / T-C14：退出路径走 `lock_session(AppExit)`，审计 detail 为 `app_exit`。
+/// 退出路径走 `lock_session(AppExit)`，审计 detail 为 `app_exit`。
 #[test]
 fn t_r9_app_exit_writes_audit_with_reason() {
     let path = temp_db_path();

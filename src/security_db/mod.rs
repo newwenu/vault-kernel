@@ -26,7 +26,7 @@ pub const SQLCIPHER_HARDENING_PRAGMAS: &str =
 
 /// 备份保留份数：owner 自动裁剪与 `E8` 手动裁剪共用同一个上限。
 ///
-/// `pub` 是为了让 provider 侧把 `keep` 传进来时**不必自己硬编码 5**（I61 T3-b）。
+/// `pub` 是为了让 provider 侧把 `keep` 传进来时**不必自己硬编码 5**。
 pub const MAX_BACKUPS: usize = 5;
 
 const BACKUP_PREFIX: &str = "security-";

@@ -1,8 +1,5 @@
-//! 安全域分区自述（I61 §3.10「可选功能分区自注册」/ §3.1.1）：`E7`–`E10` / `E16` 的条目清单、
-//! 策略、资格判据与回收入口。
-//!
-//! 只用本 crate 的自有普通类型：不依赖 app crate，也不依赖 `assistant-protocol`
-//! （本 crate 的依赖里没有它），映射成 core DTO 的责任在 app 侧适配器（§3.1.1）。
+//! 安全域分区自述（「可选功能分区自注册」）：条目清单、策略、资格判据与回收入口。
+//! 只用本 crate 的自有普通类型，不依赖 app crate 与 `assistant-protocol`；映射成 core DTO 的责任在 app 侧适配器。
 
 use std::path::{Path, PathBuf};
 
@@ -13,14 +10,13 @@ use crate::storage_stats::{self, DirStats};
 /// 可选分区首段：core 只保留这一个首段事实（`OPTIONAL_SEGMENTS`），条目细节全在本文件。
 pub(crate) const SEGMENT: &str = "security";
 
-/// 配置文件名：只引用 owner 常量，不在本文件复制字面量。
 const CONF_FILE: &str = <VaultConf as assistant_config::ConfGroup>::FILE_NAME;
 
 const KEY_DB: &str = "security/security.db";
 const KEY_BACKUPS: &str = "security/backups";
 const KEY_REPO: &str = "security/vault";
 const KEY_RECOVERY: &str = "security/recovery";
-/// `E16` 条目 key：与 `segments` 的拼接值同形（单测守两者一致）。
+/// 条目 key：与 `segments` 的拼接值同形（单测守两者一致）。
 const KEY_CONF: &str = "security/vault-config.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,10 +32,8 @@ pub enum VaultCoverage {
     RecursiveTree,
 }
 
-/// 采样档（I79 §4.2）：由分区自述，core 不识别任何分区 `key`（G17(b)）。
-///
-/// 判据按**计算形状**：子树有结构性上界且无第三方写入 → `Inline`；否则 `Deferred`。
-/// 与 `coverage` 同层但不等价（`coverage` 描述观测范围，采样档描述成本形状）。
+/// 采样档：由分区自述，core 不识别任何分区 `key`；判据按**计算形状**——有结构性上界且无第三方写入 → `Inline`，否则 `Deferred`。
+/// 与 `coverage` 同层但不等价：`coverage` 描述观测范围，采样档描述成本形状。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultStatsMode {
     Inline,
@@ -81,10 +75,7 @@ pub enum VaultRisk {
     Forbidden,
 }
 
-/// 策略自述：core 的 `ReclaimPolicyDto` 由适配器逐字段映射，本 crate 不持有 DTO。
-///
-/// `keep_count` 用 `usize`（与 owner 的 `MAX_BACKUPS` 同型，避免在功能侧做窄化转换）；
-/// 映射成 wire 的 `u32` 是适配器的事（`R-06`）。
+/// 策略自述：`ReclaimPolicyDto` 由适配器逐字段映射，本 crate 不持有 DTO；`keep_count` 用 `usize` 与 `MAX_BACKUPS` 同型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultPolicy {
     None,
@@ -106,7 +97,7 @@ impl VaultPolicy {
     }
 }
 
-/// 观测四元组：无文件时 `oldest_at` / `newest_at` 为 `None`，不是 `0`（§3.9）。
+/// 观测四元组：无文件时 `oldest_at` / `newest_at` 为 `None`，不是 `0`。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct VaultStats {
     pub bytes: u64,
@@ -126,7 +117,6 @@ impl From<DirStats> for VaultStats {
     }
 }
 
-/// 取数失败的封闭类别：core 映射成 `locked` / `unavailable` / `unreadable`。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultSectionError {
     Locked,
@@ -134,7 +124,6 @@ pub enum VaultSectionError {
     Unreadable,
 }
 
-/// 一次回收的回报：字节由 owner 现算，core 不预估（§3.6 硬约束 3）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct VaultReclaimReport {
     pub removed: u64,
@@ -161,9 +150,7 @@ pub struct VaultStorageEntry {
     pub segments: &'static [&'static str],
     pub scope: VaultScope,
     pub coverage: VaultCoverage,
-    /// 采样档：分区自述，`vault_plugin` 原样映射成 `StatsMode`（I79 §3.3）。
     pub stats_mode: VaultStatsMode,
-    /// 只做展示，不参与路由（G17 / V22）。
     pub owner: &'static str,
     pub inventory: bool,
     pub decl: VaultEntryDecl,
@@ -275,9 +262,7 @@ const ENTRIES: &[VaultStorageEntry] = &[
 ];
 
 /// 安全域分区：持 owner 句柄与三个由适配器现算的落点，只转发 owner 的公开观测入口。
-///
-/// `Clone` 与 `SecurityDbState` 一致：克隆出的是同一份会话 / 策略状态（Arc 共享），
-/// 因此解锁后克隆体也能观测到新会话。
+/// `Clone` 与 `SecurityDbState` 一致：克隆出的是同一份会话 / 策略状态（Arc 共享），解锁后克隆体也能观测到新会话。
 #[derive(Clone)]
 pub struct VaultStorageSection {
     state: SecurityDbState,
@@ -309,7 +294,7 @@ impl VaultStorageSection {
     /// 按 `key` 取观测快照；`None` = 不归本分区（未登记或属于别的分区）。
     pub fn stats(&self, key: &str) -> Option<Result<VaultStats, VaultSectionError>> {
         let result = match key {
-            // `E7` 只读 `metadata`：vault 锁定不影响它，因此失败只可能是文件正在替换（§7.1）。
+            // 只读 `metadata`：vault 锁定不影响它，因此失败只可能是文件正在替换。
             KEY_DB => self
                 .state
                 .db_file_stats()
@@ -324,7 +309,7 @@ impl VaultStorageSection {
             KEY_RECOVERY => storage_stats::tree_stats(&self.recovery_dir)
                 .map(VaultStats::from)
                 .map_err(|_| VaultSectionError::Unreadable),
-            // `E16`：配置文件只读 `metadata`，与 core 侧同形（不存在 → 全零，非错误）。
+            // 配置文件只读 `metadata`，与 core 侧同形（不存在 → 全零，非错误）。
             KEY_CONF => storage_stats::file_stats(&self.conf_path)
                 .map(VaultStats::from)
                 .map_err(|_| VaultSectionError::Unreadable),
@@ -333,8 +318,8 @@ impl VaultStorageSection {
         Some(result)
     }
 
-    /// `E9`：`tree_stats` 只读文件系统元数据，不依赖解密，因此锁定态照常观测；
-    /// 锁定只影响资格（`eligibility = locked`），不影响大小上报（I67 §3.8）。
+    /// `tree_stats` 只读文件系统元数据，不依赖解密，因此锁定态照常观测；
+    /// 锁定只影响资格（`eligibility = locked`），不影响大小上报。
     fn repo_stats(&self) -> Result<VaultStats, VaultSectionError> {
         storage_stats::tree_stats(&self.repo_dir)
             .map(VaultStats::from)
@@ -348,7 +333,7 @@ impl VaultStorageSection {
         sample: Option<&VaultStats>,
     ) -> Option<(VaultEligibility, VaultReason)> {
         let judged = match key {
-            // `E7` 观测失败**不得**判 `locked`（§3.4 Q3 / §7.1 特例 2）。
+            // 观测失败**不得**判 `locked`。
             KEY_DB => match sample {
                 Some(_) => (VaultEligibility::NotEligible, VaultReason::BusinessData),
                 None => (VaultEligibility::NotEligible, VaultReason::Unknown),
@@ -367,9 +352,8 @@ impl VaultStorageSection {
                     (VaultEligibility::NotEligible, VaultReason::UserData)
                 }
             }
-            // `E10` 本期静态自述：清扫由 owner 自动路径负责，不给手动入口。
             KEY_RECOVERY => (VaultEligibility::OwnerManaged, VaultReason::Transient),
-            // `E16`：配置文件承载用户设置，恒不可回收；观测失败只是「不知道」，仍是业务数据。
+            // 配置文件承载用户设置，恒不可回收；观测失败只是「不知道」，仍是业务数据。
             KEY_CONF => match sample {
                 Some(_) => (VaultEligibility::NotEligible, VaultReason::BusinessData),
                 None => (VaultEligibility::NotEligible, VaultReason::Unknown),
@@ -379,7 +363,6 @@ impl VaultStorageSection {
         Some(judged)
     }
 
-    /// 运行期策略：`E8` 自述 owner 常量份数。
     pub fn policy(&self, key: &str) -> Option<VaultPolicy> {
         match key {
             KEY_BACKUPS => Some(VaultPolicy::Constant {
@@ -389,12 +372,12 @@ impl VaultStorageSection {
         }
     }
 
-    /// 手动入口只含 `E8` 的 `PruneToLimit`：`E10` 的 `SweepExpired` 是 owner 自动路径。
+    /// 手动入口只含 `PruneToLimit`：`SweepExpired` 是 owner 自动路径。
     pub fn reclaim_actions(&self) -> &'static [VaultAction] {
         &[VaultAction::PruneToLimit]
     }
 
-    /// `E8`：重新计数与裁剪都在 owner 侧一次完成，`keep` 来自策略快照（缺省用 owner 常量）。
+    /// 重新计数与裁剪都在 owner 侧一次完成，`keep` 来自策略快照（缺省用 owner 常量）。
     pub fn reclaim(
         &self,
         key: &str,
@@ -449,8 +432,6 @@ mod tests {
         }
     }
 
-    /// 采样档按计算形状自述（I79 §3.3）：只有递归整树且无结构性上界的条目才 `Deferred`。
-    /// 改档即测试红：单文件 / 有上界的子树被误标 `Deferred` 会让数字白滞后一个 TTL。
     #[test]
     fn stats_mode_follows_compute_shape() {
         let deferred: Vec<&str> = ENTRIES
@@ -487,7 +468,6 @@ mod tests {
         assert_eq!(section.stats(KEY_RECOVERY), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_DB), Some(Ok(VaultStats::default())));
         assert_eq!(section.stats(KEY_CONF), Some(Ok(VaultStats::default())));
-        // 锁定不构成观测豁免：`tree_stats` 只读 metadata，仓库仍须上报大小（I67 §3.8）。
         assert_eq!(section.stats(KEY_REPO), Some(Ok(VaultStats::default())));
         assert_eq!(
             section.eligibility(KEY_REPO, None),

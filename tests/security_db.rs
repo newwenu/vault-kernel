@@ -277,7 +277,7 @@ fn cipher_algorithm_from_conf_is_case_insensitive() {
     );
 }
 
-/// 备份文件名前缀是 `%Y%m%d-%H%M%S-%3f`，升序即「最旧在前」（`E8` 裁剪依据）。
+/// 备份文件名前缀是 `%Y%m%d-%H%M%S-%3f`，升序即「最旧在前」（裁剪依据）。
 fn backup_path(db_path: &std::path::Path, stamp: &str) -> std::path::PathBuf {
     db_path
         .parent()

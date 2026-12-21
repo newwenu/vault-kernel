@@ -582,7 +582,7 @@ fn i6_manifest_tracks_entry_crud_in_same_transaction() {
 }
 
 /// 回归：本地写 `.vault-meta`（条目 CRUD、push）后必须前移本机 anchor，
-/// 否则锁库再解锁会误报 `VaultRollbackDetected`（key §4.6 `revision += 1`）。
+/// 否则锁库再解锁会误报 `VaultRollbackDetected`。
 #[test]
 fn i7_local_meta_write_advances_anchor_before_lock() {
     let path = temp_db_path();
@@ -634,8 +634,8 @@ fn i7_local_meta_write_advances_anchor_before_lock() {
     cleanup(&path);
 }
 
-/// I14：`rotate_dek` 全量重加密 —— `dekVersion+1`、条目密文全变、旧纸面失效、
-/// 新纸面可用、`recoveryBackup` 清空、`dbKey` 随 `dek` 换钥（key §4.9）。
+/// `rotate_dek` 全量重加密 —— `dekVersion+1`、条目密文全变、旧纸面失效、
+/// 新纸面可用、`recoveryBackup` 清空、`dbKey` 随 `dek` 换钥。
 #[test]
 fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     let path = temp_db_path();
@@ -751,7 +751,7 @@ fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     cleanup(&path);
 }
 
-/// I15：`rotate_dek` 必须在口令会话内执行 —— 锁定态调用直接拒绝，仓库零改动。
+/// `rotate_dek` 必须在口令会话内执行 —— 锁定态调用直接拒绝，仓库零改动。
 #[test]
 fn i15_rotate_dek_requires_unlocked_password_session() {
     let path = temp_db_path();

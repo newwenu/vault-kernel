@@ -23,7 +23,7 @@ const RPC_E_CHANGED_MODE: HRESULT = HRESULT(0x80010106u32 as i32);
 
 pub struct WindowsHelloKeyStore;
 
-/// 生物识别命名空间名由应用标识符派生（I100c R3）：发布构建派生值与
+/// 生物识别命名空间名由应用标识符派生：发布构建派生值与
 /// `assistant-vault-biometric` 逐字一致，测试实例落独立命名空间
 /// （Windows Hello 凭据名与密钥链 service 名共用该派生值）。
 fn service_name() -> String {
