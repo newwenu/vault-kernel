@@ -59,6 +59,7 @@ pub enum VaultEligibility {
 pub enum VaultReason {
     Expired,
     OverLimit,
+    WithinLimit,
     Transient,
     UserData,
     BusinessData,
@@ -342,7 +343,7 @@ impl VaultStorageSection {
                 Some(stats) if stats.count > MAX_BACKUPS as u64 => {
                     (VaultEligibility::Eligible, VaultReason::OverLimit)
                 }
-                Some(_) => (VaultEligibility::NotEligible, VaultReason::OverLimit),
+                Some(_) => (VaultEligibility::NotEligible, VaultReason::WithinLimit),
                 None => (VaultEligibility::NotEligible, VaultReason::Unknown),
             },
             KEY_REPO => {
@@ -512,7 +513,8 @@ mod tests {
         };
         assert_eq!(
             section.eligibility(KEY_BACKUPS, Some(&at_limit)),
-            Some((VaultEligibility::NotEligible, VaultReason::OverLimit))
+            Some((VaultEligibility::NotEligible, VaultReason::WithinLimit)),
+            "恰好到上限时不得复用 `overLimit`：前端会把它读成「已超出数量上限」"
         );
     }
 
