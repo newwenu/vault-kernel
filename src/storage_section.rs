@@ -7,7 +7,7 @@ use crate::conf::VaultConf;
 use crate::security_db::{SecurityDbState, MAX_BACKUPS};
 use crate::storage_stats::{self, DirStats};
 
-/// 可选分区首段：core 只保留这一个首段事实（`OPTIONAL_SEGMENTS`），条目细节全在本文件。
+/// 可选分区首段：装配层只保留这一个首段事实（`OPTIONAL_SEGMENTS`），条目细节全在本文件。
 pub(crate) const SEGMENT: &str = "security";
 
 const CONF_FILE: &str = <VaultConf as assistant_config::ConfGroup>::FILE_NAME;
