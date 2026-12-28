@@ -4,12 +4,11 @@ mod sync_common;
 use std::path::Path;
 
 use assistant_testkit::TestScope;
-use assistant_vault::plaintext_export::{
-    validate_export_target, verify_export_token, write_private_file, EXPORT_CONFIRM_TOKEN,
+use assistant_vault::test_support::reexports::{
+    mask_entry_preview, validate_export_target, verify_export_token, write_private_file,
+    BlobCustomField, EntryBlobV2, TotpBlob, EXPORT_CONFIRM_TOKEN,
 };
-use assistant_vault::sync_engine::mask_entry_preview;
 use assistant_vault::types::VaultError;
-use assistant_vault::vault_file::types::{BlobCustomField, EntryBlobV2, TotpBlob};
 
 fn tmp_files_in(dir: &Path) -> usize {
     std::fs::read_dir(dir)

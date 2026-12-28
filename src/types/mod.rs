@@ -12,16 +12,6 @@ pub type Millis = i64;
 /// JSON number 可精确表示的整数上限（2^53-1）。
 pub const MAX_SAFE_JSON_MILLIS: i64 = (1 << 53) - 1;
 
-/// 取当前 Unix 毫秒时间戳，并在构造处校验 JSON number 值域。
-pub fn now_millis() -> Millis {
-    let value = chrono::Utc::now().timestamp_millis();
-    debug_assert!(
-        (0..=MAX_SAFE_JSON_MILLIS).contains(&value),
-        "timestamp {value} is outside the JSON safe integer range"
-    );
-    value
-}
-
 #[derive(Debug, Clone)]
 pub struct VaultEntrySnapshot {
     pub id: String,

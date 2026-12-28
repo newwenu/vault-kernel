@@ -3,11 +3,11 @@ use rusqlite::{params, Connection};
 use assistant_crypto::vault_crypto::derive_entry_key;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
-use crate::audit::{log as audit_log, AuditEvent};
+use crate::audit::{log_at, AuditEvent};
 use crate::dto::totp::payload_from_input;
 use crate::dto::{VaultEntryCreate, VaultEntryUpdate};
 use crate::security_db::SecurityDbState;
-use crate::types::{VaultEntrySnapshot, VaultError};
+use crate::types::{Millis, VaultEntrySnapshot, VaultError};
 
 use super::field_crypto::{
     encrypt_custom_fields, encrypt_opt, FIELD_NOTES, FIELD_PASSWORD, FIELD_TOTP,
@@ -21,7 +21,7 @@ impl SecurityDbState {
         algo: CipherAlgorithm,
     ) -> Result<String, VaultError> {
         self.with_conn_and_dek(|conn, dek, dv| {
-            create_entry_in(conn, dek, dv, entry, algo).map(|s| s.id)
+            create_entry_in(conn, dek, dv, entry, algo, self.now_millis()).map(|s| s.id)
         })
     }
 
@@ -31,7 +31,9 @@ impl SecurityDbState {
         entry: VaultEntryUpdate,
         algo: CipherAlgorithm,
     ) -> Result<(), VaultError> {
-        self.with_conn_and_dek(|conn, dek, _dv| update_entry_in(conn, dek, id, entry, algo))
+        self.with_conn_and_dek(|conn, dek, _dv| {
+            update_entry_in(conn, dek, id, entry, algo, self.now_millis())
+        })
     }
 
     pub fn set_favorite(
@@ -40,13 +42,13 @@ impl SecurityDbState {
         is_favorite: bool,
     ) -> Result<VaultEntrySnapshot, VaultError> {
         self.with_conn_and_dek(|conn, dek, dv| {
-            set_favorite_in(conn, id, is_favorite)?;
+            set_favorite_in(conn, id, is_favorite, self.now_millis())?;
             read_snapshot(conn, dek, dv, id)
         })
     }
 
     pub fn delete_entry(&self, id: &str) -> Result<(), VaultError> {
-        self.with_conn(|conn| delete_entry_in(conn, id))
+        self.with_conn(|conn| delete_entry_in(conn, id, self.now_millis()))
     }
 
     /// 批量软删除：`source` 是**来源标签**（如 `remote`），不是整条 `detail`。
@@ -59,7 +61,7 @@ impl SecurityDbState {
         source: Option<&str>,
     ) -> Result<usize, VaultError> {
         self.with_transaction(|conn, _session| {
-            let now = crate::types::now_millis();
+            let now = self.now_millis();
             let mut deleted = 0usize;
             for id in ids {
                 let affected = conn
@@ -74,10 +76,11 @@ impl SecurityDbState {
                         Some(source) => format!("{}@{}", id, source),
                         None => id.clone(),
                     };
-                    audit_log(
+                    log_at(
                         conn,
                         AuditEvent::VaultEntryDeleted,
                         Some(&audit_detail),
+                        now,
                     );
                 }
             }
@@ -97,7 +100,7 @@ impl SecurityDbState {
         self.with_transaction(|conn, session| {
             let dek = &session.dek;
             let dek_version = session.dek_version;
-            let snapshot = create_entry_in(conn, dek, dek_version, entry, algo)?;
+            let snapshot = create_entry_in(conn, dek, dek_version, entry, algo, self.now_millis())?;
             export(dek, &snapshot)?;
             Ok(snapshot)
         })
@@ -116,7 +119,7 @@ impl SecurityDbState {
         self.with_transaction(|conn, session| {
             let dek = &session.dek;
             let dek_version = session.dek_version;
-            update_entry_in(conn, dek, id, entry, algo)?;
+            update_entry_in(conn, dek, id, entry, algo, self.now_millis())?;
             let snapshot = read_snapshot(conn, dek, dek_version, id)?;
             export(dek, &snapshot)?;
             Ok(snapshot)
@@ -135,7 +138,7 @@ impl SecurityDbState {
         self.with_transaction(|conn, session| {
             let dek = &session.dek;
             let dek_version = session.dek_version;
-            set_favorite_in(conn, id, is_favorite)?;
+            set_favorite_in(conn, id, is_favorite, self.now_millis())?;
             let snapshot = read_snapshot(conn, dek, dek_version, id)?;
             export(dek, &snapshot)?;
             Ok(snapshot)
@@ -147,7 +150,7 @@ impl SecurityDbState {
         F: FnOnce(&Dek, &str) -> Result<(), VaultError>,
     {
         self.with_transaction(|conn, session| {
-            delete_entry_in(conn, id)?;
+            delete_entry_in(conn, id, self.now_millis())?;
             export(&session.dek, id)?;
             Ok(())
         })
@@ -160,10 +163,10 @@ fn create_entry_in(
     dek_version: u32,
     entry: VaultEntryCreate,
     algo: CipherAlgorithm,
+    now: Millis,
 ) -> Result<VaultEntrySnapshot, VaultError> {
     let id = uuid::Uuid::new_v4().to_string();
     let entry_key = derive_entry_key(dek, &id);
-    let now = crate::types::now_millis();
 
     let totp_payload = payload_from_input(entry.totp.as_ref());
     let encrypted_password = encrypt_opt(
@@ -203,7 +206,7 @@ fn create_entry_in(
     )
     .map_err(|e| VaultError::Database(e.to_string()))?;
 
-    audit_log(conn, AuditEvent::VaultEntryCreated, Some(&id));
+    log_at(conn, AuditEvent::VaultEntryCreated, Some(&id), now);
     read_snapshot(conn, dek, dek_version, &id)
 }
 
@@ -213,9 +216,9 @@ fn update_entry_in(
     id: &str,
     entry: VaultEntryUpdate,
     algo: CipherAlgorithm,
+    now: Millis,
 ) -> Result<(), VaultError> {
     let entry_key = derive_entry_key(dek, id);
-    let now = crate::types::now_millis();
 
     let encrypted_password = encrypt_opt(
         entry.password.as_deref(),
@@ -313,12 +316,16 @@ fn update_entry_in(
         return Err(VaultError::NotFound(id.to_string()));
     }
 
-    audit_log(conn, AuditEvent::VaultEntryUpdated, Some(id));
+    log_at(conn, AuditEvent::VaultEntryUpdated, Some(id), now);
     Ok(())
 }
 
-fn set_favorite_in(conn: &Connection, id: &str, is_favorite: bool) -> Result<(), VaultError> {
-    let now = crate::types::now_millis();
+fn set_favorite_in(
+    conn: &Connection,
+    id: &str,
+    is_favorite: bool,
+    now: Millis,
+) -> Result<(), VaultError> {
     let affected = conn
         .execute(
             "UPDATE vault_entries SET is_favorite = ?1, revision = revision + 1, updated_at = ?2 \
@@ -331,12 +338,11 @@ fn set_favorite_in(conn: &Connection, id: &str, is_favorite: bool) -> Result<(),
         return Err(VaultError::NotFound(id.to_string()));
     }
 
-    audit_log(conn, AuditEvent::VaultEntryUpdated, Some(id));
+    log_at(conn, AuditEvent::VaultEntryUpdated, Some(id), now);
     Ok(())
 }
 
-fn delete_entry_in(conn: &Connection, id: &str) -> Result<(), VaultError> {
-    let now = crate::types::now_millis();
+fn delete_entry_in(conn: &Connection, id: &str, now: Millis) -> Result<(), VaultError> {
     let affected = conn
         .execute(
             "UPDATE vault_entries SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
@@ -348,6 +354,6 @@ fn delete_entry_in(conn: &Connection, id: &str) -> Result<(), VaultError> {
         return Err(VaultError::NotFound(id.to_string()));
     }
 
-    audit_log(conn, AuditEvent::VaultEntryDeleted, Some(id));
+    log_at(conn, AuditEvent::VaultEntryDeleted, Some(id), now);
     Ok(())
 }

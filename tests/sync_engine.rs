@@ -12,10 +12,10 @@ use assistant_sync::types::{
     ConflictResolution, Readyness, SyncError, SyncResult, UnreadableReason,
 };
 use assistant_testkit::TestScope;
-use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::dto::{VaultErrorCode, VaultErrorDto};
-use assistant_vault::security_db::SecurityDbState;
-use assistant_vault::sync_engine::SyncEngine;
+use assistant_vault::test_support::reexports::{
+    rotate_dek, BiometricKeyStore, SecurityDbState, SyncEngine,
+};
 use sync_common::{
     bare_repo, cleanup, commit_repo, engine, git_repo, local_entry, open_db, open_db_with_password,
     remote_snapshot as snapshot, temp_db_path, write_remote, OTHER_PASSWORD, PASSWORD,
@@ -191,7 +191,7 @@ fn t_s7_history_preview_after_rotate_reports_history_dek_unavailable() {
     let commits = engine.history_list(Some("e1"), 10).unwrap();
     let old = commits[1].hash.clone();
 
-    assistant_vault::lifecycle::rotate_dek(&db, engine.vault_file_manager(), &NoKeyStore).unwrap();
+    rotate_dek(&db, engine.vault_file_manager(), &NoKeyStore).unwrap();
 
     let err = engine.history_preview(&db, &old, "e1").unwrap_err();
     assert!(

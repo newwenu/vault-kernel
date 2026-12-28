@@ -9,11 +9,12 @@ use std::time::SystemTime;
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_sync::types::SyncConfig;
 use assistant_vault::dto::VaultEntryCreate;
-use assistant_vault::recovery_key::{decode_paper, encode_paper, open_recovery_session};
-use assistant_vault::security_db::SecurityDbState;
-use assistant_vault::sync_engine::SyncEngine;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    decode_paper, encode_paper, export_recovery_key, initialize, open_recovery_session,
+    recovery_backup, unlock, SecurityDbState, SyncEngine, VaultFileManager,
+};
 use assistant_vault::types::{VaultCategory, VaultError as DomainError};
-use assistant_vault::vault_file::VaultFileManager;
 use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 
@@ -54,9 +55,9 @@ fn file_state(path: &Path) -> (String, Option<SystemTime>) {
 }
 
 fn setup_vault_with_entry(path: &Path) -> (SecurityDbState, VaultFileManager, String) {
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(path);
     let repo = repo_for(path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     let id = db
         .create_entry(sample_entry(), CipherAlgorithm::Aes256Gcm)
         .unwrap();
@@ -87,13 +88,13 @@ fn exported_paper_recovers_all_entries() {
     let path = temp_db_path();
     let (db, repo, id) = setup_vault_with_entry(&path);
 
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     assert_eq!(exported.paper_key.len(), 40);
     assert_eq!(exported.groups.len(), 5);
     assert!(exported.groups.iter().all(|group| group.len() == 8));
     assert_eq!(exported.dek_version, 1);
 
-    let backup = assistant_vault::lifecycle::recovery_backup(&repo)
+    let backup = recovery_backup(&repo)
         .unwrap()
         .expect("recovery backup should be recorded");
     assert_eq!(backup.dek_version, exported.dek_version);
@@ -119,7 +120,7 @@ fn exported_paper_recovers_all_entries() {
 fn recovery_does_not_touch_security_db() {
     let path = temp_db_path();
     let (db, repo, _id) = setup_vault_with_entry(&path);
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     let before = file_state(&path);
@@ -137,11 +138,10 @@ fn recovery_does_not_touch_security_db() {
 fn anchor_stays_consistent_after_recovery_export() {
     let path = temp_db_path();
     let (db, repo, _id) = setup_vault_with_entry(&path);
-    assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    export_recovery_key(&db, &repo, STRONG_PW).unwrap();
 
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW)
-        .expect("unlock must not report rollback after meta rewrite");
+    unlock(&db, &repo, STRONG_PW).expect("unlock must not report rollback after meta rewrite");
 
     cleanup(&path);
 }
@@ -152,7 +152,7 @@ fn export_recovery_key_requires_unlocked_vault() {
     let (db, repo, _id) = setup_vault_with_entry(&path);
     db.lock().unwrap();
 
-    let result = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW);
+    let result = export_recovery_key(&db, &repo, STRONG_PW);
     assert!(matches!(result, Err(DomainError::Locked)), "got {result:?}");
 
     cleanup(&path);
@@ -163,7 +163,7 @@ fn export_recovery_key_rejects_wrong_password() {
     let path = temp_db_path();
     let (db, repo, _id) = setup_vault_with_entry(&path);
 
-    let result = assistant_vault::lifecycle::export_recovery_key(&db, &repo, "Wr0ng#P@ssw0rd!2025");
+    let result = export_recovery_key(&db, &repo, "Wr0ng#P@ssw0rd!2025");
     assert!(
         matches!(result, Err(DomainError::InvalidPassword)),
         "got {result:?}"
@@ -176,9 +176,7 @@ fn export_recovery_key_rejects_wrong_password() {
 fn recovery_backup_is_absent_before_export() {
     let path = temp_db_path();
     let (_db, repo, _id) = setup_vault_with_entry(&path);
-    assert!(assistant_vault::lifecycle::recovery_backup(&repo)
-        .unwrap()
-        .is_none());
+    assert!(recovery_backup(&repo).unwrap().is_none());
     cleanup(&path);
 }
 
@@ -186,7 +184,7 @@ fn recovery_backup_is_absent_before_export() {
 fn wrong_paper_is_rejected_with_checksum_error() {
     let path = temp_db_path();
     let (db, repo, _id) = setup_vault_with_entry(&path);
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     let tampered = flip_char(&exported.paper_key, 10);
@@ -219,7 +217,7 @@ fn malformed_paper_is_rejected_with_format_error() {
 fn tampered_meta_reports_combined_error() {
     let path = temp_db_path();
     let (db, repo, _id) = setup_vault_with_entry(&path);
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     let meta_path = repo.meta_path();
@@ -242,7 +240,7 @@ fn tampered_meta_reports_combined_error() {
 fn tampered_entry_file_reports_manifest_mismatch() {
     let path = temp_db_path();
     let (db, repo, id) = setup_vault_with_entry(&path);
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     let entry_path = repo.entry_file_path(&id);

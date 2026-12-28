@@ -176,7 +176,7 @@ impl SyncEngine {
             .decode_entry_content(security_db, content)?
             .into_import();
         let suffix = suffix.unwrap_or(" (remote)");
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = security_db.now_millis();
 
         entry.id = uuid::Uuid::new_v4().to_string();
         entry.title = format!("{}{}", entry.title, suffix);

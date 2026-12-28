@@ -7,12 +7,14 @@ use std::time::SystemTime;
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::derive_db_key;
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::dto::{VaultEntryCreate, VaultEntryUpdate};
-use assistant_vault::recovery_key::open_recovery_session;
-use assistant_vault::security_db::{LockReason, SecurityDbState, SQLCIPHER_PRAGMAS};
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    change_password, export_recovery_key, get_anchor, initialize, open_recovery_session,
+    refresh_anchor, rotate_dek, sync_write_meta, unlock, Anchor, BiometricKeyStore, LockReason,
+    SecurityDbState, VaultFileManager, SQLCIPHER_PRAGMAS,
+};
 use assistant_vault::types::{VaultCategory, VaultEntrySnapshot};
-use assistant_vault::vault_file::VaultFileManager;
 use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -57,7 +59,7 @@ fn export_with_meta(
 ) -> Result<(), VaultError> {
     repo.export_entry(dek, snapshot)
         .map_err(|e| VaultError::Other(e.to_string()))?;
-    assistant_vault::lifecycle::sync_write_meta(repo, dek)?;
+    sync_write_meta(repo, dek)?;
     Ok(())
 }
 
@@ -150,12 +152,12 @@ fn open_with_db_key(path: &Path, db_key: &[u8; 32]) -> Connection {
 #[test]
 fn i0_initialize_rejects_dirty_repository() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
     fs::create_dir_all(repo.vault_dir()).unwrap();
     fs::write(repo.vault_dir().join(".vault-meta.bak"), b"stale").unwrap();
 
-    let err = assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap_err();
+    let err = initialize(&db, &repo, STRONG_PW).unwrap_err();
     assert!(
         matches!(&err, VaultError::Other(msg) if msg.contains(".vault-meta.bak")),
         "unexpected: {:?}",
@@ -172,13 +174,13 @@ fn i0_initialize_rejects_dirty_repository() {
 #[test]
 fn i0b_initialize_refuses_to_overwrite_existing_vault() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
     fs::remove_file(&path).unwrap();
 
-    let err = assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap_err();
+    let err = initialize(&db, &repo, STRONG_PW).unwrap_err();
     assert!(matches!(err, VaultError::AlreadyExists), "got {:?}", err);
     assert!(repo.meta_path().exists(), "existing meta must be preserved");
 
@@ -188,11 +190,11 @@ fn i0b_initialize_refuses_to_overwrite_existing_vault() {
 #[test]
 fn i0c_initialize_reports_v1_vault_as_unsupported() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
     write_raw_meta(&repo, r#"{"version":1,"crypto":{}}"#);
 
-    let err = assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap_err();
+    let err = initialize(&db, &repo, STRONG_PW).unwrap_err();
     assert!(
         matches!(err, VaultError::UnsupportedVaultVersion),
         "got {:?}",
@@ -209,10 +211,10 @@ fn i0c_initialize_reports_v1_vault_as_unsupported() {
 #[test]
 fn i1_initialize_writes_v2_meta_with_single_password_slot() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
 
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let meta = repo.read_vault_meta_v2().unwrap();
     assert_eq!(meta.version, 2);
@@ -233,9 +235,9 @@ fn i1_initialize_writes_v2_meta_with_single_password_slot() {
 #[test]
 fn i2_change_password_swaps_slot_but_keeps_dek_and_db_key() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let dek_before = session_dek_bytes(&db);
     let vault_id = repo.read_vault_meta_v2().unwrap().vault_id.clone();
@@ -254,7 +256,7 @@ fn i2_change_password_swaps_slot_but_keeps_dek_and_db_key() {
     let meta_before = repo.read_vault_meta_v2().unwrap();
     let wrapped_before = meta_before.slots[0].wrapped_dek.clone();
 
-    assistant_vault::lifecycle::change_password(&db, &repo, STRONG_PW, NEW_PW).unwrap();
+    change_password(&db, &repo, STRONG_PW, NEW_PW).unwrap();
 
     let meta_after = repo.read_vault_meta_v2().unwrap();
     assert_eq!(meta_after.slots.len(), 1);
@@ -289,17 +291,17 @@ fn i2_change_password_swaps_slot_but_keeps_dek_and_db_key() {
 #[test]
 fn i3_old_dek_still_decrypts_entries_after_password_change() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let dek_before = assistant_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
     let original = snapshot("e3e00001", 1);
     repo.export_entry(&dek_before, &original).unwrap();
 
-    assistant_vault::lifecycle::change_password(&db, &repo, STRONG_PW, NEW_PW).unwrap();
+    change_password(&db, &repo, STRONG_PW, NEW_PW).unwrap();
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, NEW_PW).unwrap();
+    unlock(&db, &repo, NEW_PW).unwrap();
 
     let imported = repo.import_entry(&dek_before, "e3e00001").unwrap();
     assert_eq!(imported.blob.title, original.title);
@@ -316,15 +318,15 @@ fn i3_old_dek_still_decrypts_entries_after_password_change() {
 #[test]
 fn i4_wrong_password_returns_invalid_password() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
-    let err = assistant_vault::lifecycle::unlock(&db, &repo, OTHER_PW).unwrap_err();
+    let err = unlock(&db, &repo, OTHER_PW).unwrap_err();
     assert!(matches!(err, VaultError::InvalidPassword), "got {:?}", err);
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
     cleanup(&path);
 }
@@ -332,9 +334,9 @@ fn i4_wrong_password_returns_invalid_password() {
 #[test]
 fn i4_meta_tamper_returns_rollback_detected() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     let raw = fs::read_to_string(repo.meta_path()).unwrap();
@@ -342,7 +344,7 @@ fn i4_meta_tamper_returns_rollback_detected() {
     value["integrity"] = serde_json::Value::String("AAAA".to_string());
     write_raw_meta(&repo, &serde_json::to_string_pretty(&value).unwrap());
 
-    let err = assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap_err();
+    let err = unlock(&db, &repo, STRONG_PW).unwrap_err();
     assert!(
         matches!(err, VaultError::VaultRollbackDetected),
         "got {:?}",
@@ -355,9 +357,9 @@ fn i4_meta_tamper_returns_rollback_detected() {
 #[test]
 fn i17_rebuild_local_db_recovers_index_from_entry_files() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let dek = assistant_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
     let vault_id = repo.read_vault_meta_v2().unwrap().vault_id.clone();
@@ -370,7 +372,7 @@ fn i17_rebuild_local_db_recovers_index_from_entry_files() {
 
     let anchor = {
         let bytes = fs::read(repo.meta_path()).unwrap();
-        assistant_vault::security_db::Anchor {
+        Anchor {
             meta_hash: hex::encode(Sha256::digest(&bytes)),
             dek_version: 1,
             revision: 3,
@@ -384,7 +386,7 @@ fn i17_rebuild_local_db_recovers_index_from_entry_files() {
     assert!(backups.count() > 0, "重建前必须保留一份旧库备份");
     assert!(path.exists(), "重建后必须存在新的 security.db");
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let count: i64 = db
         .with_conn(|conn| {
@@ -432,7 +434,7 @@ fn i17_rebuild_local_db_recovers_index_from_entry_files() {
 #[test]
 fn i5_strict_meta_parse_rejects_v1_and_unknown_meta() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
 
     write_raw_meta(&repo, r#"{"version":1,"crypto":{}}"#);
@@ -482,15 +484,15 @@ fn i5_strict_meta_parse_rejects_v1_and_unknown_meta() {
 #[test]
 fn i10_unsupported_version_does_not_touch_files() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
     write_raw_meta(&repo, r#"{"version":1,"crypto":{"masterKeySalt":"AAAA"}}"#);
     let before = file_state(&repo.meta_path());
 
-    let err = assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap_err();
+    let err = unlock(&db, &repo, STRONG_PW).unwrap_err();
     assert!(
         matches!(err, VaultError::UnsupportedVaultVersion),
         "got {:?}",
@@ -507,9 +509,9 @@ fn i10_unsupported_version_does_not_touch_files() {
 #[test]
 fn i6_manifest_tracks_entry_crud_in_same_transaction() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let algo = CipherAlgorithm::Aes256Gcm;
     let snapshot = db
@@ -550,7 +552,7 @@ fn i6_manifest_tracks_entry_crud_in_same_transaction() {
     db.delete_entry_tx(&snapshot.id, |dek, id| {
         repo.remove_entry_file(id)
             .map_err(|e| VaultError::Other(e.to_string()))?;
-        assistant_vault::lifecycle::sync_write_meta(&repo, dek)?;
+        sync_write_meta(&repo, dek)?;
         Ok(())
     })
     .unwrap();
@@ -562,13 +564,7 @@ fn i6_manifest_tracks_entry_crud_in_same_transaction() {
 
     let vault_id = meta.vault_id.clone();
     let dek_version = meta.dek_version;
-    assistant_vault::lifecycle::change_password(
-        &db,
-        &repo,
-        STRONG_PW,
-        "another-strong-password-123",
-    )
-    .unwrap();
+    change_password(&db, &repo, STRONG_PW, "another-strong-password-123").unwrap();
 
     let meta = repo.read_vault_meta_v2().unwrap();
     assert_eq!(meta.manifest.count, 0, "change_password 不得重算 manifest");
@@ -586,9 +582,9 @@ fn i6_manifest_tracks_entry_crud_in_same_transaction() {
 #[test]
 fn i7_local_meta_write_advances_anchor_before_lock() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let algo = CipherAlgorithm::Aes256Gcm;
     let snapshot = db
@@ -596,7 +592,7 @@ fn i7_local_meta_write_advances_anchor_before_lock() {
             export_with_meta(&repo, dek, snap)
         })
         .unwrap();
-    assistant_vault::lifecycle::refresh_anchor(&db, &repo).unwrap();
+    refresh_anchor(&db, &repo).unwrap();
 
     db.update_entry_tx(
         &snapshot.id,
@@ -605,25 +601,22 @@ fn i7_local_meta_write_advances_anchor_before_lock() {
         |dek, snap| export_with_meta(&repo, dek, snap),
     )
     .unwrap();
-    assistant_vault::lifecycle::refresh_anchor(&db, &repo).unwrap();
+    refresh_anchor(&db, &repo).unwrap();
 
     db.delete_entry_tx(&snapshot.id, |dek, id| {
         repo.remove_entry_file(id)
             .map_err(|e| VaultError::Other(e.to_string()))?;
-        assistant_vault::lifecycle::sync_write_meta(&repo, dek)?;
+        sync_write_meta(&repo, dek)?;
         Ok(())
     })
     .unwrap();
-    assistant_vault::lifecycle::refresh_anchor(&db, &repo).unwrap();
+    refresh_anchor(&db, &repo).unwrap();
 
     let meta_hash = repo.meta_file_hash().unwrap();
     db.lock_session(LockReason::User).unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW)
-        .expect("本地写 meta 后已前移 anchor，锁库再解锁不得误报回滚");
+    unlock(&db, &repo, STRONG_PW).expect("本地写 meta 后已前移 anchor，锁库再解锁不得误报回滚");
 
-    let anchor = db.with_conn(|conn| {
-        assistant_vault::security_db::meta::get_anchor(conn).map_err(VaultError::Database)
-    });
+    let anchor = db.with_conn(|conn| get_anchor(conn).map_err(VaultError::Database));
     assert_eq!(
         anchor.unwrap().map(|a| a.meta_hash),
         Some(meta_hash),
@@ -639,9 +632,9 @@ fn i7_local_meta_write_advances_anchor_before_lock() {
 #[test]
 fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
 
     let id_a = db
         .create_entry_tx(
@@ -669,10 +662,10 @@ fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     );
     let hash_a_before = entry_hash(&repo, &id_a);
     let hash_b_before = entry_hash(&repo, &id_b);
-    let old_paper = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let old_paper = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     assert!(repo.read_vault_meta_v2().unwrap().recovery_backup.is_some());
 
-    let rotated = assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
+    let rotated = rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
 
     assert_eq!(rotated.dek_version, meta_before.dek_version + 1);
     let meta_after = repo.read_vault_meta_v2().unwrap();
@@ -744,7 +737,7 @@ fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     );
     drop(old_conn);
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
     assert_eq!(db.list_entries(None, None, None).unwrap().len(), 2);
 
     db.lock().unwrap();
@@ -755,9 +748,9 @@ fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
 #[test]
 fn i15_rotate_dek_requires_unlocked_password_session() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     let id = db
         .create_entry_tx(
             entry_create("Rotate locked"),
@@ -771,7 +764,7 @@ fn i15_rotate_dek_requires_unlocked_password_session() {
     let hash_before = entry_hash(&repo, &id);
 
     db.lock().unwrap();
-    let err = assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap_err();
+    let err = rotate_dek(&db, &repo, &EmptyKeyStore).unwrap_err();
     assert!(
         matches!(err, VaultError::Locked),
         "unexpected error: {err:?}"

@@ -13,10 +13,9 @@ mod preview;
 mod pull_push;
 mod remote_admin;
 
+// `mask_entry_preview` 只由测试支撑面消费（`test_support::reexports`），生产构建不产生该符号。
+#[cfg(any(test, feature = "test-support"))]
 pub use preview::mask_entry_preview;
-
-/// 冲突揭示审计 `detail` 的字段封闭集合：自定义字段名一律收敛为 `customFields`。
-pub const CONFLICT_FIELD_LABELS: [&str; 4] = ["password", "notes", "totp", "customFields"];
 
 /// 拼装 `conflict:{entryId}:{side}:{field}:{pathDigest}`。
 ///

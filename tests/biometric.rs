@@ -6,9 +6,11 @@ use std::sync::Mutex;
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::encrypt_field;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultPlaintext};
-use assistant_vault::biometric::BiometricKeyStore;
-use assistant_vault::security_db::SecurityDbState;
-use assistant_vault::vault_file::VaultFileManager;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    initialize, query_log, reset_repository, rotate_dek, BiometricKeyStore, SecurityDbState,
+    VaultFileManager,
+};
 use common::{cleanup, repo_for, temp_db_path, TempPath, STRONG_PW};
 use sha2::{Digest, Sha256};
 
@@ -101,9 +103,9 @@ impl BiometricKeyStore for MockStore {
 
 fn setup() -> (TempPath, SecurityDbState, VaultFileManager) {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let repo = repo_for(&path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     (path, db, repo)
 }
 
@@ -148,7 +150,7 @@ fn wrap_with_current_key(store: &MockStore, payload: &[u8]) -> Vec<u8> {
 fn audit_reasons(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
     let guard = db.get_conn().unwrap();
     let conn = guard.as_ref().unwrap();
-    assistant_vault::audit::query_log(conn, 1000, None, Some(&[event.to_string()]))
+    query_log(conn, 1000, None, Some(&[event.to_string()]))
         .unwrap()
         .into_iter()
         .map(|entry| entry.detail)
@@ -162,7 +164,7 @@ fn t_b1_rotate_aborts_when_payload_delete_fails() {
     db.enroll_biometric_with_hint(&store, || {}).unwrap();
 
     let failing = MockStore::failing_delete(KEY_ID_PAYLOAD);
-    let err = assistant_vault::lifecycle::rotate_dek(&db, &repo, &failing).unwrap_err();
+    let err = rotate_dek(&db, &repo, &failing).unwrap_err();
     assert!(
         matches!(err, VaultError::BiometricFailed(_)),
         "unexpected error: {err:?}"
@@ -189,7 +191,7 @@ fn i13_rotate_deletes_credentials_and_old_payload_is_unusable() {
         }
     }
 
-    assistant_vault::lifecycle::rotate_dek(&db, &repo, &store).unwrap();
+    rotate_dek(&db, &repo, &store).unwrap();
 
     for key in ALL_KEY_IDS {
         assert!(
@@ -242,7 +244,7 @@ fn t_b2_reset_clears_all_biometric_entries() {
         audit_dir.clone(),
         recovery_dir.clone(),
     ];
-    assistant_vault::lifecycle::reset_repository(&db, &store, &targets).unwrap();
+    reset_repository(&db, &store, &targets).unwrap();
 
     for key_id in ALL_KEY_IDS {
         assert!(!store.has_key(key_id).unwrap(), "残留 {}", key_id);
@@ -279,7 +281,7 @@ fn t_b3_reset_aborts_when_keystore_clear_fails() {
     let failing = MockStore::failing_delete(KEY_ID_FINGERPRINT);
     db.lock().unwrap();
     let targets = vec![meta_path.clone(), path.to_path_buf(), entries_dir.clone()];
-    let err = assistant_vault::lifecycle::reset_repository(&db, &failing, &targets).unwrap_err();
+    let err = reset_repository(&db, &failing, &targets).unwrap_err();
     assert!(
         matches!(err, VaultError::BiometricFailed(_)),
         "unexpected error: {err:?}"

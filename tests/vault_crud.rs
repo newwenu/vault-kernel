@@ -4,7 +4,8 @@ mod common;
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::{VaultEntryCreate, VaultEntryUpdate};
-use assistant_vault::security_db::SecurityDbState;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{change_password, TotpConfig};
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultError};
 use common::{
     cleanup, init_vault, repo_for, temp_db_path, try_initialize_at, unlock_at, STRONG_PW,
@@ -156,7 +157,7 @@ fn create_entry_with_totp() {
     assert!(detail.has_totp);
 
     let totp = db.snapshot(&id).unwrap().totp_secret.unwrap();
-    let config = assistant_vault::shared::TotpConfig::from_stored(&totp).unwrap();
+    let config = TotpConfig::from_stored(&totp).unwrap();
     assert_eq!(config.secret().to_str().unwrap(), "JBSWY3DPEHPK3PXP");
 
     cleanup(&path);
@@ -373,8 +374,7 @@ fn change_master_password_and_relock_unlock() {
         .unwrap();
 
     let new_password = "N3wStr0ng#P@ss!2026";
-    assistant_vault::lifecycle::change_password(&db, &repo_for(&path), STRONG_PW, new_password)
-        .unwrap();
+    change_password(&db, &repo_for(&path), STRONG_PW, new_password).unwrap();
 
     db.lock().unwrap();
     assert!(db.is_locked());
@@ -399,8 +399,7 @@ fn change_master_password_rejects_weak_new_password() {
     let path = temp_db_path();
     let db = init_vault(&path, STRONG_PW);
 
-    let result =
-        assistant_vault::lifecycle::change_password(&db, &repo_for(&path), STRONG_PW, "123");
+    let result = change_password(&db, &repo_for(&path), STRONG_PW, "123");
     assert!(matches!(result, Err(VaultError::Validation(_))));
 
     cleanup(&path);
@@ -412,7 +411,7 @@ fn change_master_password_rejects_wrong_current_password() {
     let path = temp_db_path();
     let db = init_vault(&path, STRONG_PW);
 
-    let result = assistant_vault::lifecycle::change_password(
+    let result = change_password(
         &db,
         &repo_for(&path),
         "wrong_password",
@@ -428,7 +427,7 @@ fn change_master_password_rejects_wrong_current_password() {
 fn init_rejects_weak_master_password() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
 
     let result = try_initialize_at(&db, "123");
     assert!(

@@ -1,7 +1,8 @@
 mod common;
 
 use assistant_testkit::{TestScope, WithDir};
-use assistant_vault::security_db::SecurityDbState;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{change_password, PruneReport, SecurityDbState};
 #[cfg(feature = "slow-tests")]
 use assistant_vault::types::VaultError;
 #[cfg(feature = "slow-tests")]
@@ -14,7 +15,7 @@ use common::{
 fn init_creates_database() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let result = try_initialize_at(&db, STRONG_PW);
     assert!(result.is_ok(), "init should succeed: {:?}", result);
     let _ = std::fs::remove_file(&path);
@@ -25,7 +26,7 @@ fn init_creates_database() {
 fn init_twice_fails() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
     let result = try_initialize_at(&db, STRONG_PW);
     assert!(matches!(result, Err(VaultError::AlreadyExists)));
@@ -37,7 +38,7 @@ fn init_twice_fails() {
 fn unlock_after_init_succeeds() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
     db.lock().unwrap();
     let result = unlock_at(&db, STRONG_PW);
@@ -50,7 +51,7 @@ fn unlock_after_init_succeeds() {
 fn unlock_wrong_password_fails() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
     db.lock().unwrap();
     let result = unlock_at(&db, "Wr0ng#P@ss!9999");
@@ -63,7 +64,7 @@ fn unlock_wrong_password_fails() {
 fn is_locked_state_transitions() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
 
     assert!(db.is_locked(), "should start locked");
 
@@ -84,7 +85,7 @@ fn is_locked_state_transitions() {
 fn get_dek_locked_fails() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let result = db.get_dek();
     assert!(matches!(result, Err(VaultError::Locked)));
 }
@@ -94,7 +95,7 @@ fn get_dek_locked_fails() {
 fn get_conn_locked_fails() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     let result = db.get_conn();
     assert!(matches!(result, Err(VaultError::Locked)));
 }
@@ -104,7 +105,7 @@ fn get_conn_locked_fails() {
 fn lock_is_idempotent() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
     db.lock().unwrap();
     let result = db.lock();
@@ -117,7 +118,7 @@ fn lock_is_idempotent() {
 fn backup_creates_file() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
 
     let result = db.backup(&path);
@@ -137,7 +138,7 @@ fn backup_creates_file() {
 fn backup_keeps_latest_five() {
     let scope = TestScope::with_label("vault-backup-five");
     let path = scope.join("vault.db");
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
 
     for _ in 0..7 {
@@ -153,7 +154,7 @@ fn backup_keeps_latest_five() {
 #[test]
 fn backup_rejects_relative_or_parentless_db_path() {
     let path = temp_db_path();
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
 
     let relative = std::path::Path::new("relative").join("security.db");
@@ -179,7 +180,7 @@ fn corrupted_ciphertext_reports_entry_corrupted() {
 
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
 
     let id = db
@@ -233,7 +234,7 @@ fn corrupted_ciphertext_reports_entry_corrupted() {
 fn change_master_password_purges_old_backups() {
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(&path);
     initialize_at(&db, STRONG_PW);
 
     let backup_path = db.backup(&path).unwrap();
@@ -241,13 +242,7 @@ fn change_master_password_purges_old_backups() {
     let backup_dir = path.parent().unwrap().join("backups");
     assert_eq!(std::fs::read_dir(&backup_dir).unwrap().count(), 1);
 
-    assistant_vault::lifecycle::change_password(
-        &db,
-        &repo_for(&path),
-        STRONG_PW,
-        "N3w#P@ssw0rd!2026",
-    )
-    .unwrap();
+    change_password(&db, &repo_for(&path), STRONG_PW, "N3w#P@ssw0rd!2026").unwrap();
 
     let remaining = std::fs::read_dir(&backup_dir).unwrap().count();
     assert_eq!(remaining, 0, "改密后不得残留任何旧备份");
@@ -347,7 +342,7 @@ fn prune_backups_to_keeps_one_copy_even_when_keep_is_zero() {
 fn prune_backups_to_is_a_noop_within_keep_or_without_a_backup_dir() {
     let db_path = vault_db_path();
     let empty = SecurityDbState::prune_backups_to(&db_path, 3).unwrap();
-    assert_eq!(empty, assistant_vault::security_db::PruneReport::default());
+    assert_eq!(empty, PruneReport::default());
 
     write_backup(&db_path, "20240101-000000-001", b"aa");
     let newest = write_backup(&db_path, "20240102-000000-002", b"bb");

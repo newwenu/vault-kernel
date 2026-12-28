@@ -12,7 +12,7 @@ use assistant_vault::dto::{
     SyncConfigDto, SyncResultDto, TotpCodeDto, UnreadableEntriesDto, UnreadableReasonDto,
     VaultCipherAlgorithmDto, VaultConfDto, VaultErrorCode, VaultErrorDto,
 };
-use assistant_vault::security_db::LockReason;
+use assistant_vault::test_support::reexports::LockReason;
 use serde_json::{json, to_value};
 use std::collections::BTreeSet;
 

@@ -5,12 +5,14 @@ use std::path::Path;
 
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_vault::audit::{query_log, AuditEvent};
-use assistant_vault::biometric::BiometricKeyStore;
 use assistant_vault::dto::VaultEntryCreate;
-use assistant_vault::security_db::SecurityDbState;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    clamp_query_limit, detail_entry_id, export_recovery_key, initialize, log_at, query_log,
+    reset_repository, rotate_dek, sweep_audit_retention, unlock, AuditEvent, BiometricKeyStore,
+    SecurityDbState, VaultFileManager, ALL_EVENTS,
+};
 use assistant_vault::types::VaultCategory;
-use assistant_vault::vault_file::VaultFileManager;
 use common::{cleanup, initialize_at, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 
@@ -32,9 +34,9 @@ fn sample_entry() -> VaultEntryCreate {
 }
 
 fn setup(path: &Path) -> (SecurityDbState, VaultFileManager) {
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(path);
     let repo = repo_for(path);
-    assistant_vault::lifecycle::initialize(&db, &repo, STRONG_PW).unwrap();
+    initialize(&db, &repo, STRONG_PW).unwrap();
     db.create_entry(sample_entry(), CipherAlgorithm::Aes256Gcm)
         .unwrap();
     (db, repo)
@@ -98,7 +100,7 @@ fn t_a1_locked_events_flush_on_unlock_with_event_time() {
     assert_eq!(db_file_hash(&path), before, "锁库期审计不得写 security.db");
 
     std::thread::sleep(std::time::Duration::from_millis(30));
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "recovery_export_used");
     assert_eq!(rows.len(), 1, "解锁必须把 pending 落成一条认证行");
@@ -135,7 +137,7 @@ fn t_a2_export_recovery_key_writes_db_row() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
-    assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    export_recovery_key(&db, &repo, STRONG_PW).unwrap();
 
     assert!(db_events(&db).contains(&"recovery_key_exported".to_string()));
 
@@ -161,7 +163,7 @@ fn t_a4_rotate_dek_writes_db_row() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
-    let rotated = assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
+    let rotated = rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
     assert_eq!(rotated.dek_version, 2);
 
     assert!(db_events(&db).contains(&"dek_rotated".to_string()));
@@ -251,7 +253,7 @@ fn t_a5_biometric_failure_is_aggregated_on_unlock() {
         "wrapping_key_len"
     };
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "biometric_failed");
     assert_eq!(rows.len(), 1, "同一失败原因必须聚合成一行");
@@ -275,7 +277,7 @@ fn t_a6_repository_reset_flushes_on_next_init() {
         path.to_path_buf(),
         vault_dir.join("entries"),
     ];
-    assistant_vault::lifecycle::reset_repository(&db, &EmptyKeyStore, &targets).unwrap();
+    reset_repository(&db, &EmptyKeyStore, &targets).unwrap();
     assert!(!path.exists(), "重置必须删除旧库");
 
     initialize_at(&db, STRONG_PW);
@@ -297,7 +299,7 @@ fn t_a7_unlock_failures_aggregate_into_one_row() {
         db.record_locked_event(AuditEvent::VaultUnlockFailed, Some("wrong_password"));
     }
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "vault_unlock_failed");
     assert_eq!(rows.len(), 1, "N 次失败必须聚合成一条");
@@ -317,7 +319,7 @@ fn t_a8_biometric_failures_aggregate_per_reason() {
     db.record_locked_event(AuditEvent::BiometricFailed, Some("sig_changed"));
     db.record_locked_event(AuditEvent::BiometricFailed, Some("payload_len"));
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let details = event_details(&db, "biometric_failed");
     assert_eq!(details.len(), 2, "两个原因各一行");
@@ -345,7 +347,7 @@ fn t_a9_ssh_pending_overflow_keeps_newest_and_reports_dropped() {
         );
     }
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "ssh_key_removed");
     assert_eq!(rows.len(), 17, "16 条指纹 + 1 条丢弃计数");
@@ -379,7 +381,7 @@ fn t_a10_one_shot_pending_overflow_reports_dropped() {
         db.record_locked_event(AuditEvent::RecoveryExportUsed, Some(&index.to_string()));
     }
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "recovery_export_used");
     assert_eq!(rows.len(), 17, "16 条事件 + 1 条丢弃计数");
@@ -415,7 +417,7 @@ fn t_a11_flush_failure_keeps_pending_for_retry() {
     db.lock().unwrap();
     db.record_locked_event(AuditEvent::RecoveryExportUsed, Some("1"));
 
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     {
         let guard = db.get_conn().unwrap();
@@ -440,7 +442,7 @@ fn t_a11_flush_failure_keeps_pending_for_retry() {
     }
 
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let rows = audit_rows(&db, "recovery_export_used");
     assert_eq!(rows.len(), 1, "pending 必须保留到下一次 flush 成功");
@@ -472,13 +474,13 @@ fn t_a12_legacy_audit_is_migrated_once() {
     assert_eq!(legacy_jsonl_rows(&db), 1);
 
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     assert_eq!(legacy_jsonl_rows(&db), 0, "迁移必须删除 jsonl- 历史行");
     assert!(!legacy_dir.exists(), "迁移必须删除遗留明文目录");
 
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     assert_eq!(legacy_jsonl_rows(&db), 0, "第二次迁移必须无副作用");
     assert!(!legacy_dir.exists(), "迁移不得重建明文目录");
@@ -515,13 +517,13 @@ fn t_a13_retention_sweep_boundaries() {
     let conn = guard.as_ref().unwrap();
 
     assert_eq!(
-        assistant_vault::audit::sweep_audit_retention(conn, now, 0).unwrap(),
+        sweep_audit_retention(conn, now, 0).unwrap(),
         0,
         "retention_days == 0 必须完全禁用清扫"
     );
 
     assert_eq!(
-        assistant_vault::audit::sweep_audit_retention(conn, now, 1).unwrap(),
+        sweep_audit_retention(conn, now, 1).unwrap(),
         1,
         "只删窗口外的 1 行"
     );
@@ -564,7 +566,7 @@ fn t_a14_unlock_sweeps_rows_outside_retention_window() {
     }
 
     db.lock().unwrap();
-    assistant_vault::lifecycle::unlock(&db, &repo, STRONG_PW).unwrap();
+    unlock(&db, &repo, STRONG_PW).unwrap();
 
     let guard = db.get_conn().unwrap();
     let stale: i64 = guard
@@ -588,7 +590,7 @@ fn t_a15_no_secrets_in_audit() {
     let path = temp_db_path();
     let (db, repo) = setup(&path);
 
-    let exported = assistant_vault::lifecycle::export_recovery_key(&db, &repo, STRONG_PW).unwrap();
+    let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.change_master_password(&repo, STRONG_PW, NEW_PW).unwrap();
 
     let guard = db.get_conn().unwrap();
@@ -612,7 +614,7 @@ fn t_a15_no_secrets_in_audit() {
 /// 明文出口审计用路径摘要，不含明文路径。
 #[test]
 fn t_a16_export_detail_uses_path_digest() {
-    use assistant_vault::audit::{parse_detail, path_digest, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, path_digest, ParsedDetail};
 
     let path = "/home/user/Downloads/vault-export.csv";
     let digest = path_digest(path);
@@ -637,10 +639,7 @@ fn t_a16_export_detail_uses_path_digest() {
 
 #[test]
 fn audit_event_names_unique() {
-    let names: Vec<String> = assistant_vault::audit::ALL_EVENTS
-        .iter()
-        .map(|e| e.to_string())
-        .collect();
+    let names: Vec<String> = ALL_EVENTS.iter().map(|e| e.to_string()).collect();
     let mut deduped = names.clone();
     deduped.sort();
     deduped.dedup();
@@ -707,10 +706,10 @@ fn t_a20_query_log_filters_and_orders_deterministically() {
     let empty = query_log(conn, 100, None, Some(&[])).unwrap();
     assert_eq!(empty.len(), all.len(), "空事件集合必须按不过滤处理");
 
-    let clamped = assistant_vault::audit::clamp_query_limit(Some(-1));
+    let clamped = clamp_query_limit(Some(-1));
     assert_eq!(clamped, 100, "非正 limit 必须回落到默认值");
-    assert_eq!(assistant_vault::audit::clamp_query_limit(Some(9999)), 500);
-    assert_eq!(assistant_vault::audit::clamp_query_limit(None), 100);
+    assert_eq!(clamp_query_limit(Some(9999)), 500);
+    assert_eq!(clamp_query_limit(None), 100);
 
     drop(guard);
     cleanup(&path);
@@ -719,7 +718,7 @@ fn t_a20_query_log_filters_and_orders_deterministically() {
 /// `{label}:{n}` 与 `{entryId}:{n}` 必须按首段是否 UUID 区分。
 #[test]
 fn t_a31_label_count_is_distinguished_from_entry_count() {
-    use assistant_vault::audit::{parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, ParsedDetail};
 
     let label = parse_detail("wrong_password:3");
     assert!(
@@ -759,7 +758,7 @@ fn t_a31_label_count_is_distinguished_from_entry_count() {
 /// 规格消歧规则：detail → entryId 必须按段数与首段封闭标签有序匹配。
 #[test]
 fn t_a21_detail_entry_id_follows_disambiguation_rules() {
-    use assistant_vault::audit::detail_entry_id;
+    use assistant_vault::test_support::reexports::detail_entry_id;
 
     let id = "11111111-1111-4111-8111-111111111111";
     assert_eq!(detail_entry_id(id).as_deref(), Some(id));
@@ -799,7 +798,7 @@ fn t_a21_detail_entry_id_follows_disambiguation_rules() {
 
 #[test]
 fn t_a22_conflict_audit_detail_is_well_formed() {
-    use assistant_vault::sync_engine::conflict_audit_detail;
+    use assistant_vault::test_support::reexports::conflict_audit_detail;
 
     let id = "11111111-1111-4111-8111-111111111111";
     let path = format!("entries/{}.enc", id);
@@ -819,7 +818,7 @@ fn t_a22_conflict_audit_detail_is_well_formed() {
     );
     assert!(!detail.contains("entries/"), "路径原文不得进入 detail");
     assert_eq!(
-        assistant_vault::audit::detail_entry_id(&detail).as_deref(),
+        detail_entry_id(&detail).as_deref(),
         Some(id),
         "冲突行必须能被规则解析回 entryId"
     );
@@ -858,7 +857,7 @@ fn t_a22_conflict_audit_detail_is_well_formed() {
 /// 规格「入参校验前置」：限流分支写未校验前端 ID 前必须收敛为 UUID 或 `unknown`。
 #[test]
 fn t_a23_rate_limited_id_is_sanitized() {
-    use assistant_vault::audit::sanitized_entry_id;
+    use assistant_vault::test_support::reexports::sanitized_entry_id;
 
     let id = "11111111-1111-4111-8111-111111111111";
     assert_eq!(sanitized_entry_id(id), id);
@@ -873,11 +872,11 @@ fn t_a23_rate_limited_id_is_sanitized() {
 
 #[test]
 fn t_a24_dek_rotated_detail_is_three_numeric_segments() {
-    use assistant_vault::audit::{parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, ParsedDetail};
 
     let path = temp_db_path();
     let (db, repo) = setup(&path);
-    assistant_vault::lifecycle::rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
+    rotate_dek(&db, &repo, &EmptyKeyStore).unwrap();
 
     let details = event_details(&db, "dek_rotated");
     assert_eq!(details.len(), 1, "DEK 轮换必须恰好写一行");
@@ -906,7 +905,7 @@ fn t_a24_dek_rotated_detail_is_three_numeric_segments() {
 
 #[test]
 fn t_a25_batch_delete_detail_is_entry_id_at_source() {
-    use assistant_vault::audit::{parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, ParsedDetail};
 
     let path = temp_db_path();
     let (db, _repo) = setup(&path);
@@ -948,7 +947,7 @@ fn t_a25_batch_delete_detail_is_entry_id_at_source() {
 
 #[test]
 fn t_a26_export_detail_forms_do_not_mix() {
-    use assistant_vault::audit::{parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, ParsedDetail};
 
     let ok = parse_detail("json:3:deadbeef");
     assert!(
@@ -983,7 +982,7 @@ fn t_a26_export_detail_forms_do_not_mix() {
 /// `{entryId}:{count}` 与 `{tag}:{entryId}` 必须按首段封闭标签区分。
 #[test]
 fn t_a27_hibp_and_tagged_details_disambiguate() {
-    use assistant_vault::audit::{parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{parse_detail, ParsedDetail};
 
     let hibp = parse_detail(&format!("{}:3", SAMPLE_ID));
     assert!(
@@ -1017,7 +1016,9 @@ fn t_a27_hibp_and_tagged_details_disambiguate() {
 /// 规格：SSH 指纹入参必须收敛到 `SHA256:{digest}`，其余一律 `unknown`。
 #[test]
 fn t_a28_fingerprint_detail_is_sanitized_and_parsed() {
-    use assistant_vault::audit::{parse_detail, sanitized_fingerprint, ParsedDetail};
+    use assistant_vault::test_support::reexports::{
+        parse_detail, sanitized_fingerprint, ParsedDetail,
+    };
 
     let good = "SHA256:abcDEF1234567890+/=";
     assert_eq!(sanitized_fingerprint(good), good);
@@ -1085,9 +1086,9 @@ fn sample_detail(event: AuditEvent) -> Option<&'static str> {
 /// 规格：每个事件的样本 detail 必须落在文法形态集合内，且含条目 ID 者必须可解析。
 #[test]
 fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
-    use assistant_vault::audit::{detail_entry_id, parse_detail, ParsedDetail};
+    use assistant_vault::test_support::reexports::{detail_entry_id, parse_detail, ParsedDetail};
 
-    for event in assistant_vault::audit::ALL_EVENTS {
+    for event in ALL_EVENTS {
         let Some(detail) = sample_detail(*event) else {
             continue;
         };
@@ -1113,7 +1114,7 @@ fn t_a29_detail_grammar_samples_fall_in_spec_forms() {
 fn t_a30_audit_write_failure_does_not_block() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
 
-    assistant_vault::audit::log(&conn, AuditEvent::VaultLock, Some("user"));
+    log_at(&conn, AuditEvent::VaultLock, Some("user"), 0);
 
     conn.execute("CREATE TABLE still_usable (x INTEGER)", [])
         .unwrap();

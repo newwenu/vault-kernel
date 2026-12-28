@@ -5,10 +5,10 @@ use std::fs;
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, MetaKey};
 use assistant_testkit::TestScope;
-use assistant_vault::vault_file::types::{
-    EntryFileV2, KdfParams, ManifestEntry, VaultManifest, VaultMetaFileV2, VaultSlot,
+use assistant_vault::test_support::reexports::{
+    canonical_meta_bytes, EntryFileV2, KdfParams, ManifestEntry, VaultFileManager, VaultManifest,
+    VaultMetaFileV2, VaultSlot,
 };
-use assistant_vault::vault_file::VaultFileManager;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use sync_common::{dek, entry_snapshot as snapshot, other_dek, vault_manager as manager};
@@ -480,7 +480,7 @@ fn tampered_meta_v2_fails_integrity() {
 #[test]
 fn canonical_meta_bytes_matches_golden_vector() {
     let meta = meta_v2();
-    let bytes = assistant_vault::vault_file::canonical_meta_bytes(&meta).unwrap();
+    let bytes = canonical_meta_bytes(&meta).unwrap();
     let text = String::from_utf8(bytes).unwrap();
 
     let salt = B64.encode([0u8; 16]);

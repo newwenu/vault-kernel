@@ -44,6 +44,8 @@ pub enum AuditEvent {
 }
 
 /// 全部事件变体：新增变体必须同步加到这里，否则名称唯一性与字典一致性测试都会漏掉它。
+/// 只由测试支撑面消费（`test_support::reexports`），生产构建不产生该符号。
+#[cfg(any(test, feature = "test-support"))]
 pub const ALL_EVENTS: &[AuditEvent] = &[
     AuditEvent::VaultUnlock,
     AuditEvent::VaultUnlockFailed,
@@ -114,9 +116,10 @@ impl fmt::Display for AuditEvent {
     }
 }
 
-/// 审计唯一入口：写 `security_audit_log`；返回 `()` 且失败只 `warn`，调用方无法用 `?` 传播。
-pub fn log(conn: &Connection, event: AuditEvent, detail: Option<&str>) {
-    let _ = write_db_at(conn, event, detail, crate::types::now_millis());
+/// 审计唯一入口：写 `security_audit_log`，时间由调用方传入（本模块不自取时）；
+/// 返回 `()` 且失败只 `warn`，调用方无法用 `?` 传播。
+pub fn log_at(conn: &Connection, event: AuditEvent, detail: Option<&str>, timestamp: i64) {
+    let _ = write_db_at(conn, event, detail, timestamp);
 }
 
 pub(crate) fn write_db_at(

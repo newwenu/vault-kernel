@@ -1,7 +1,7 @@
 //! 安全域分区自述（「可选功能分区自注册」）：条目清单、策略、资格判据与回收入口。
 //! 只用本 crate 的自有普通类型，不依赖 app crate 与 `assistant-protocol`；映射成 core DTO 的责任在 app 侧适配器。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::conf::VaultConf;
 use crate::security_db::{SecurityDbState, MAX_BACKUPS};
@@ -391,7 +391,7 @@ impl VaultStorageSection {
         let keep = policy
             .and_then(VaultPolicy::keep_count)
             .unwrap_or(MAX_BACKUPS);
-        let report = SecurityDbState::prune_backups_to(Path::new(self.state.db_path()), keep)
+        let report = SecurityDbState::prune_backups_to(self.state.db_path(), keep)
             .map(|report| VaultReclaimReport {
                 removed: report.removed,
                 removed_bytes: report.removed_bytes,
@@ -408,10 +408,12 @@ mod tests {
 
     use assistant_testkit::{TestScope, WithDir};
 
+    use crate::test_support::fixtures::state_fixture;
+
     fn section() -> WithDir<VaultStorageSection> {
         let scope = TestScope::with_label("vault-section");
         let db = scope.join("security").join("security.db");
-        let state = SecurityDbState::new(&db.to_string_lossy());
+        let state = state_fixture(&db);
         let section = VaultStorageSection::new(
             state,
             scope.join("repo"),

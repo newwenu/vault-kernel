@@ -98,7 +98,7 @@ pub fn initialize(
                 v: DEFAULT_KDF_V,
             },
             wrapped_dek: B64.encode(wrapped_dek),
-            created_at: crate::types::now_millis(),
+            created_at: state.now_millis(),
         }],
         manifest: VaultManifest {
             count: 0,
@@ -223,7 +223,7 @@ pub fn rotate_dek(
     let db_key_new = derive_db_key(&dek_new, &meta.vault_id);
     let meta_key_new = derive_meta_key(&dek_new);
     let algo = repo.cipher_algorithm();
-    let created_at = crate::types::now_millis();
+    let created_at = state.now_millis();
     let paper_key = encode_paper(&dek_new);
     let groups = format_groups(&paper_key);
 
@@ -294,13 +294,14 @@ pub fn rotate_dek(
         crate::security_db::meta::set_anchor(&session.conn, &anchor)
             .map_err(VaultError::Database)?;
 
-        crate::audit::log(
+        crate::audit::log_at(
             &session.conn,
             crate::audit::AuditEvent::DekRotated,
             Some(&format!(
                 "{}:{}:{}",
                 meta.dek_version, dek_version_new, reencrypted
             )),
+            created_at,
         );
 
         // 本机库 rekey 失败不致命：本机库是可重建缓存，下次解锁会因 dbKey 不匹配走 `rebuild_local_db`。
@@ -370,7 +371,7 @@ pub fn export_recovery_key(
 ) -> Result<RecoveryKeyDto, VaultError> {
     let mut meta = repo.read_vault_meta_v2()?;
     let (_kek, dek, _db_key) = derive_session_keys(master_password, &meta)?;
-    let confirmed_at = crate::types::now_millis();
+    let confirmed_at = state.now_millis();
 
     state.with_session_mut(|session| {
         if !dek.ct_eq(&session.dek) {
@@ -401,10 +402,11 @@ pub fn export_recovery_key(
         crate::security_db::meta::set_anchor(&session.conn, &anchor)
             .map_err(VaultError::Database)?;
 
-        crate::audit::log(
+        crate::audit::log_at(
             &session.conn,
             crate::audit::AuditEvent::RecoveryKeyExported,
             Some(&dek_version.to_string()),
+            confirmed_at,
         );
 
         Ok(RecoveryKeyDto {

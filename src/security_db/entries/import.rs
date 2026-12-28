@@ -3,9 +3,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use assistant_crypto::vault_crypto::derive_entry_key;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
-use crate::audit::{log as audit_log, AuditEvent};
+use crate::audit::{log_at, AuditEvent};
 use crate::security_db::SecurityDbState;
-use crate::types::{ImportOutcome, VaultEntryImport, VaultEntrySnapshot, VaultError};
+use crate::types::{ImportOutcome, Millis, VaultEntryImport, VaultEntrySnapshot, VaultError};
 
 use super::field_crypto::{
     encrypt_custom_fields, encrypt_opt, FIELD_NOTES, FIELD_PASSWORD, FIELD_TOTP,
@@ -39,10 +39,15 @@ impl SecurityDbState {
                 None => entry.revision + 1,
             };
 
-            write_imported_entry_in(conn, dek, &entry, revision, algo)?;
+            write_imported_entry_in(conn, dek, &entry, revision, algo, self.now_millis())?;
             let snapshot = read_snapshot(conn, dek, dek_version, &entry.id)?;
             export(dek, &snapshot)?;
-            audit_log(conn, AuditEvent::VaultEntryUpdated, Some(&entry.id));
+            log_at(
+                conn,
+                AuditEvent::VaultEntryUpdated,
+                Some(&entry.id),
+                self.now_millis(),
+            );
             Ok(snapshot)
         })
     }
@@ -68,10 +73,15 @@ impl SecurityDbState {
                 .map_err(|e| VaultError::Database(e.to_string()))?;
             let revision = max_revision.max(entry.revision) + 1;
 
-            write_imported_entry_in(conn, dek, &entry, revision, algo)?;
+            write_imported_entry_in(conn, dek, &entry, revision, algo, self.now_millis())?;
             let snapshot = read_snapshot(conn, dek, dek_version, &entry.id)?;
             export(dek, &snapshot)?;
-            audit_log(conn, AuditEvent::VaultEntryCreated, Some(&entry.id));
+            log_at(
+                conn,
+                AuditEvent::VaultEntryCreated,
+                Some(&entry.id),
+                self.now_millis(),
+            );
             Ok(snapshot)
         })
     }
@@ -81,13 +91,14 @@ impl SecurityDbState {
         entries: Vec<VaultEntryImport>,
         algo: CipherAlgorithm,
     ) -> Result<Vec<ImportOutcome>, VaultError> {
+        let now = self.now_millis();
         self.with_conn_and_dek(|conn, dek, _dv| {
             let tx = conn
                 .unchecked_transaction()
                 .map_err(|e| VaultError::Database(e.to_string()))?;
             let mut outcomes = Vec::with_capacity(entries.len());
             for entry in entries {
-                outcomes.push(upsert_imported_in(&tx, dek, entry, algo)?);
+                outcomes.push(upsert_imported_in(&tx, dek, entry, algo, now)?);
             }
             tx.commit()
                 .map_err(|e| VaultError::Database(e.to_string()))?;
@@ -102,6 +113,7 @@ pub(super) fn write_imported_entry_in(
     entry: &VaultEntryImport,
     revision: i64,
     algo: CipherAlgorithm,
+    now: Millis,
 ) -> Result<(), VaultError> {
     let entry_key = derive_entry_key(dek, &entry.id);
     let encrypted_password = encrypt_opt(
@@ -129,8 +141,6 @@ pub(super) fn write_imported_entry_in(
         encrypt_custom_fields(&entry.custom_fields, &entry_key, &entry.id, algo)?;
     let tags_json =
         serde_json::to_string(&entry.tags).map_err(|e| VaultError::Validation(e.to_string()))?;
-
-    let now = crate::types::now_millis();
 
     let exists: bool = conn
         .query_row(
@@ -206,6 +216,7 @@ fn upsert_imported_in(
     dek: &Dek,
     entry: VaultEntryImport,
     algo: CipherAlgorithm,
+    now: Millis,
 ) -> Result<ImportOutcome, VaultError> {
     let existing: Option<(Option<i64>, i64, i64)> = conn
         .query_row(
@@ -276,11 +287,10 @@ fn upsert_imported_in(
             )
             .map_err(|e| VaultError::Database(e.to_string()))?;
 
-            audit_log(conn, AuditEvent::VaultEntryUpdated, Some(&entry.id));
+            log_at(conn, AuditEvent::VaultEntryUpdated, Some(&entry.id), now);
             Ok(ImportOutcome::Updated)
         }
         None => {
-            let now = crate::types::now_millis();
             let created_at = if entry.created_at > 0 {
                 entry.created_at
             } else {
@@ -317,7 +327,7 @@ fn upsert_imported_in(
             )
             .map_err(|e| VaultError::Database(e.to_string()))?;
 
-            audit_log(conn, AuditEvent::VaultEntryCreated, Some(&entry.id));
+            log_at(conn, AuditEvent::VaultEntryCreated, Some(&entry.id), now);
             Ok(ImportOutcome::Inserted)
         }
     }

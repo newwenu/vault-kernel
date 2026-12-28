@@ -35,6 +35,7 @@ pub(super) fn rebuild_index(
     repo: &VaultFileManager,
     dek: &Dek,
     algo: CipherAlgorithm,
+    now: crate::types::Millis,
 ) -> Result<usize, VaultError> {
     let dir = repo.entries_dir();
     if !dir.exists() {
@@ -59,7 +60,7 @@ pub(super) fn rebuild_index(
             .import_entry(dek, &id)
             .map_err(sync_error_to_vault_error)?;
         let entry = imported_to_import(&imported)?;
-        import::write_imported_entry_in(conn, dek, &entry, imported.revision, algo)?;
+        import::write_imported_entry_in(conn, dek, &entry, imported.revision, algo, now)?;
         count += 1;
     }
     Ok(count)

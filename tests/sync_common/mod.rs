@@ -8,10 +8,11 @@ use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 use assistant_sync::git_sync::GitSync;
 use assistant_sync::types::SyncConfig;
 use assistant_testkit::{TestScope, WithDir};
-use assistant_vault::security_db::SecurityDbState;
-use assistant_vault::sync_engine::SyncEngine;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    initialize, sync_write_meta, unlock, SecurityDbState, SyncEngine, VaultFileManager,
+};
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultEntrySnapshot};
-use assistant_vault::vault_file::VaultFileManager;
 
 pub const PASSWORD: &str = "Str0ng#P@ssw0rd!2025";
 pub const OTHER_PASSWORD: &str = "An0ther#P@ssw0rd!2026";
@@ -40,9 +41,9 @@ fn template_dir() -> &'static Path {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vault.db");
-        let db = SecurityDbState::new(path.to_str().unwrap());
+        let db = state_fixture(&path);
         let repo = repo_at(&path);
-        assistant_vault::lifecycle::initialize(&db, &repo, PASSWORD).unwrap();
+        initialize(&db, &repo, PASSWORD).unwrap();
         db.lock().unwrap();
         (scope, dir)
     });
@@ -76,16 +77,16 @@ pub fn open_db(path: &Path) -> SecurityDbState {
         dst_repo_dir.join(".vault-meta"),
     )
     .unwrap();
-    let db = SecurityDbState::new(path.to_str().unwrap());
-    assistant_vault::lifecycle::unlock(&db, &repo_at(path), PASSWORD).unwrap();
+    let db = state_fixture(path);
+    unlock(&db, &repo_at(path), PASSWORD).unwrap();
     db
 }
 
 pub fn open_db_with_password(path: &Path, password: &str) -> SecurityDbState {
     let _ = std::fs::remove_file(path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(path);
     let repo = repo_at(path);
-    assistant_vault::lifecycle::initialize(&db, &repo, password).unwrap();
+    initialize(&db, &repo, password).unwrap();
     db
 }
 
@@ -210,7 +211,7 @@ pub fn seed_meta(engine: &SyncEngine, db: &SecurityDbState) {
 pub fn rewrite_meta(engine: &SyncEngine, db: &SecurityDbState) {
     let dek_guard = db.get_dek().unwrap();
     let dek = dek_guard.as_ref().unwrap();
-    assistant_vault::lifecycle::sync_write_meta(engine.vault_file_manager(), dek).unwrap();
+    sync_write_meta(engine.vault_file_manager(), dek).unwrap();
 }
 
 pub fn write_remote(engine: &SyncEngine, db: &SecurityDbState, snapshots: &[VaultEntrySnapshot]) {

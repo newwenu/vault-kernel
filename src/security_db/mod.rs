@@ -13,7 +13,11 @@ pub mod schema;
 pub use anchor::AnchorExpectation;
 pub use meta::Anchor;
 pub use session::{LockReason, SessionConnGuard, SessionDekGuard, VaultSession};
-pub use state::{DirStats, PruneReport, SecurityDbState};
+pub use state::SecurityDbState;
+
+// `PruneReport` 只由测试支撑面消费（`test_support::reexports`），生产构建不产生该符号。
+#[cfg(any(test, feature = "test-support"))]
+pub use state::PruneReport;
 
 pub(crate) use schema::{open_connection, probe_read};
 

@@ -2,7 +2,7 @@ mod common;
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::VaultEntryCreate;
-use assistant_vault::security_db::{LockReason, SecurityDbState};
+use assistant_vault::test_support::reexports::{query_log, LockReason, SecurityDbState};
 use assistant_vault::types::{VaultCategory, VaultError};
 use common::{cleanup, init_vault, temp_db_path, try_initialize_at, unlock_at, STRONG_PW};
 
@@ -24,7 +24,7 @@ fn entry(title: &str) -> VaultEntryCreate {
 fn audit_details(db: &SecurityDbState, event: &str) -> Vec<Option<String>> {
     let guard = db.get_conn().unwrap();
     let conn = guard.as_ref().unwrap();
-    assistant_vault::audit::query_log(conn, 1000, None, Some(&[event.to_string()]))
+    query_log(conn, 1000, None, Some(&[event.to_string()]))
         .unwrap()
         .into_iter()
         .map(|entry| entry.detail)

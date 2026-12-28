@@ -3,10 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, Utc};
 use log::info;
 use rusqlite::Connection;
 
-use crate::audit::{log, AuditEvent};
+use crate::audit::{log_at, AuditEvent};
+use crate::port::clock::Clock;
+use crate::port::roots::VaultRoots;
 use crate::storage_stats;
 pub use crate::storage_stats::DirStats;
 use assistant_crypto::error::VaultError;
@@ -60,21 +63,28 @@ pub struct PruneReport {
 #[derive(Clone)]
 pub struct SecurityDbState {
     pub(super) session: Arc<Mutex<Option<VaultSession>>>,
-    db_path: String,
+    pub(super) roots: VaultRoots,
+    pub(super) clock: Arc<dyn Clock>,
     epoch: Arc<AtomicU64>,
     audit_retention_days: Arc<AtomicU32>,
     pending_audit: Arc<Mutex<PendingAudit>>,
 }
 
 impl SecurityDbState {
-    pub fn new(db_path: &str) -> Self {
+    pub fn new(roots: VaultRoots, clock: Arc<dyn Clock>) -> Self {
         Self {
             session: Arc::new(Mutex::new(None)),
-            db_path: db_path.to_string(),
+            roots,
+            clock,
             epoch: Arc::new(AtomicU64::new(0)),
             audit_retention_days: Arc::new(AtomicU32::new(0)),
             pending_audit: Arc::new(Mutex::new(PendingAudit::default())),
         }
+    }
+
+    /// 内核唯一读取点：内部只转发注入的时钟，其它地方不得自取时间。
+    pub fn now_millis(&self) -> crate::types::Millis {
+        self.clock.now_millis()
     }
 
     /// `0` = 不清理；不记录「生效时刻」——清扫只按当前时间减保留期，任何下界都会让历史行永远被保护。
@@ -87,7 +97,7 @@ impl SecurityDbState {
     }
 
     pub fn record_locked_event(&self, event: AuditEvent, detail: Option<&str>) {
-        let now = crate::types::now_millis();
+        let now = self.now_millis();
         let mut pending = self.pending_audit.lock().unwrap_or_else(|e| e.into_inner());
         match event {
             AuditEvent::VaultUnlockFailed => {
@@ -141,7 +151,7 @@ impl SecurityDbState {
     pub fn audit_or_pending(&self, event: AuditEvent, detail: Option<&str>) {
         let guard = self.get_conn().ok();
         match guard.as_ref().and_then(|guard| guard.as_ref()) {
-            Some(conn) => log(conn, event, detail),
+            Some(conn) => log_at(conn, event, detail, self.now_millis()),
             None => self.record_locked_event(event, detail),
         }
     }
@@ -232,7 +242,7 @@ impl SecurityDbState {
 
     fn sweep_audit(&self, conn: &Connection) {
         let days = self.audit_retention_days();
-        match crate::audit::sweep_audit_retention(conn, crate::types::now_millis(), days) {
+        match crate::audit::sweep_audit_retention(conn, self.now_millis(), days) {
             Ok(0) => {}
             Ok(removed) => info!("Audit retention sweep removed {} row(s)", removed),
             Err(e) => log::warn!("Audit retention sweep failed: {}", e),
@@ -241,9 +251,7 @@ impl SecurityDbState {
 
     /// 一次性且不可逆：遗留明文目录与 `jsonl-` 行会把明文血统带进权威表；幂等，失败只 `warn`。
     fn migrate_legacy_audit(&self, conn: &Connection) {
-        let legacy_dir = Path::new(&self.db_path)
-            .parent()
-            .map(|parent| parent.join("audit"));
+        let legacy_dir = self.roots.audit_dir().ok();
         if let Some(dir) = legacy_dir {
             if dir.exists() {
                 match std::fs::remove_dir_all(&dir) {
@@ -268,7 +276,7 @@ impl SecurityDbState {
         anchor: &Anchor,
         kek: Option<Kek>,
     ) -> Result<(), VaultError> {
-        let path = Path::new(&self.db_path);
+        let path = self.roots.db_path();
         if path.exists() {
             return Err(VaultError::AlreadyExists);
         }
@@ -328,15 +336,21 @@ impl SecurityDbState {
         let anchor = meta::get_anchor(&session.conn).map_err(VaultError::Database)?;
         let anchor = anchor.ok_or(VaultError::VaultRollbackDetected)?;
         if anchor.meta_hash != expected.meta_hash || anchor.dek_version != expected.dek_version {
-            log(
+            log_at(
                 &session.conn,
                 AuditEvent::AnchorRollbackRejected,
                 Some("meta_or_dek_version"),
+                self.now_millis(),
             );
             return Err(VaultError::VaultRollbackDetected);
         }
 
-        log(&session.conn, AuditEvent::VaultUnlock, None);
+        log_at(
+            &session.conn,
+            AuditEvent::VaultUnlock,
+            None,
+            self.now_millis(),
+        );
         self.migrate_legacy_audit(&session.conn);
         self.flush_pending_audit(&session.conn);
         self.sweep_audit(&session.conn);
@@ -373,7 +387,12 @@ impl SecurityDbState {
             return Ok(());
         };
 
-        log(&session.conn, AuditEvent::VaultLock, Some(reason.as_str()));
+        log_at(
+            &session.conn,
+            AuditEvent::VaultLock,
+            Some(reason.as_str()),
+            self.now_millis(),
+        );
 
         let VaultSession {
             conn,
@@ -496,14 +515,19 @@ impl SecurityDbState {
     }
 
     pub fn backup(&self, db_path: &Path) -> Result<PathBuf, VaultError> {
-        self.with_session(|session| Self::backup_conn(&session.conn, db_path))
+        let now = self.clock.now();
+        self.with_session(|session| Self::backup_conn(&session.conn, db_path, now))
     }
 
-    fn backup_conn(conn: &Connection, db_path: &Path) -> Result<PathBuf, VaultError> {
+    fn backup_conn(
+        conn: &Connection,
+        db_path: &Path,
+        now: DateTime<Utc>,
+    ) -> Result<PathBuf, VaultError> {
         let backup_dir = Self::backup_dir_for(db_path)?;
         std::fs::create_dir_all(&backup_dir)?;
 
-        let timestamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f");
+        let timestamp = now.format("%Y%m%d-%H%M%S-%3f");
         let mut seq = 0u32;
         let mut backup_path = backup_dir.join(format!(
             "{}{}-{:03}{}",
@@ -534,23 +558,8 @@ impl SecurityDbState {
     }
 
     pub(super) fn backup_dir_for(db_path: &Path) -> Result<PathBuf, VaultError> {
-        // 备份目录以安全库所在目录为根：路径必须绝对且父目录非空，否则 `backups/` 会落到进程 cwd。
-        let parent = db_path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .ok_or_else(|| {
-                VaultError::Io(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    "Security db path has no parent directory",
-                ))
-            })?;
-        if !parent.is_absolute() {
-            return Err(VaultError::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "Security db path must be absolute",
-            )));
-        }
-        Ok(parent.join("backups"))
+        // 目录布局的唯一来源在 `VaultRoots`：路径必须绝对且父目录非空，否则 `backups/` 会落到进程 cwd。
+        VaultRoots::new(db_path).backups_dir()
     }
 
     pub(crate) fn purge_backups(db_path: &Path) -> Result<usize, VaultError> {
@@ -643,7 +652,7 @@ impl SecurityDbState {
     }
 
     pub fn is_initialized(&self) -> Result<bool, VaultError> {
-        Ok(Path::new(&self.db_path).exists())
+        Ok(self.roots.db_path().exists())
     }
 
     pub fn cipher_algorithm_from_conf(conf_val: &str) -> CipherAlgorithm {
@@ -653,16 +662,18 @@ impl SecurityDbState {
         }
     }
 
-    pub fn db_path(&self) -> &str {
-        &self.db_path
+    pub fn db_path(&self) -> &Path {
+        self.roots.db_path()
     }
 
     pub fn db_file_stats(&self) -> std::io::Result<DirStats> {
-        storage_stats::file_stats(Path::new(&self.db_path))
+        storage_stats::file_stats(self.roots.db_path())
     }
 
     pub fn backup_stats(&self) -> std::io::Result<DirStats> {
-        let backup_dir = Self::backup_dir_for(Path::new(&self.db_path))
+        let backup_dir = self
+            .roots
+            .backups_dir()
             .map_err(|error| std::io::Error::other(error.to_string()))?;
         storage_stats::dir_stats(&backup_dir, is_backup_file)
     }

@@ -2,9 +2,11 @@
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_testkit::{TestScope, WithDir};
-use assistant_vault::security_db::SecurityDbState;
+use assistant_vault::test_support::fixtures::state_fixture;
+use assistant_vault::test_support::reexports::{
+    initialize, unlock, SecurityDbState, VaultFileManager,
+};
 use assistant_vault::types::VaultError;
-use assistant_vault::vault_file::VaultFileManager;
 use std::path::{Path, PathBuf};
 
 pub const STRONG_PW: &str = "Str0ng#P@ssw0rd!2025";
@@ -45,22 +47,22 @@ pub fn repo_for(db_path: &Path) -> VaultFileManager {
 
 pub fn initialize_at(db: &SecurityDbState, password: &str) {
     let repo = repo_for(Path::new(db.db_path()));
-    assistant_vault::lifecycle::initialize(db, &repo, password).unwrap();
+    initialize(db, &repo, password).unwrap();
 }
 
 pub fn try_initialize_at(db: &SecurityDbState, password: &str) -> Result<(), VaultError> {
     let repo = repo_for(Path::new(db.db_path()));
-    assistant_vault::lifecycle::initialize(db, &repo, password)
+    initialize(db, &repo, password)
 }
 
 pub fn unlock_at(db: &SecurityDbState, password: &str) -> Result<(), VaultError> {
     let repo = repo_for(Path::new(db.db_path()));
-    assistant_vault::lifecycle::unlock(db, &repo, password)
+    unlock(db, &repo, password)
 }
 
 pub fn init_vault(path: &Path, password: &str) -> SecurityDbState {
     let _ = std::fs::remove_file(path);
-    let db = SecurityDbState::new(path.to_str().unwrap());
+    let db = state_fixture(path);
     initialize_at(&db, password);
     db
 }

@@ -5,7 +5,7 @@ use base64::Engine;
 use rand::Rng;
 use sha2::{Digest, Sha256};
 
-use crate::audit::{log, AuditEvent};
+use crate::audit::{log_at, AuditEvent};
 use crate::types::VaultError;
 use crate::vault_file::types::{KdfParams, VaultMetaFileV2, VaultSlot};
 use crate::vault_file::VaultFileManager;
@@ -73,6 +73,7 @@ impl SecurityDbState {
             meta_v2.dek_version,
         );
         let wrapped_new = seal_dek(&kek_new, &dek, &aad_new)?;
+        let now = self.now_millis();
 
         let new_slot = VaultSlot {
             id: next_slot_id,
@@ -87,13 +88,13 @@ impl SecurityDbState {
                 v: slot.kdf.v,
             },
             wrapped_dek: B64.encode(wrapped_new),
-            created_at: crate::types::now_millis(),
+            created_at: now,
         };
 
         let mut meta_new = meta_v2.clone();
         meta_new.slots = vec![new_slot];
 
-        let db_path = self.db_path().to_string();
+        let db_path = self.roots.db_path().to_path_buf();
         let meta_path = repo.meta_path();
 
         let (committed_meta, meta_hash) = self.with_session_mut(|session| {
@@ -118,12 +119,12 @@ impl SecurityDbState {
             };
             meta::set_anchor(&session.conn, &anchor).map_err(VaultError::Database)?;
 
-            log(&session.conn, AuditEvent::MasterPasswordChange, None);
+            log_at(&session.conn, AuditEvent::MasterPasswordChange, None, now);
 
             Ok((meta_new.clone(), meta_hash))
         })?;
 
-        match Self::purge_backups(Path::new(&db_path)) {
+        match Self::purge_backups(&db_path) {
             Ok(removed) => log::info!("Purged {} pre-rotation vault backup(s)", removed),
             Err(err) => log::warn!("Failed to purge pre-rotation vault backups: {}", err),
         }
@@ -142,7 +143,8 @@ impl SecurityDbState {
         db_key: &DbKey,
         anchor: &Anchor,
     ) -> Result<(), VaultError> {
-        let db_path = PathBuf::from(self.db_path());
+        let db_path = self.roots.db_path().to_path_buf();
+        let now = self.now_millis();
 
         if let Some(session) = self
             .session
@@ -154,7 +156,7 @@ impl SecurityDbState {
         }
 
         if db_path.exists() {
-            Self::backup_db_file(&db_path)?;
+            Self::backup_db_file(&db_path, self.clock.now())?;
             std::fs::remove_file(&db_path)?;
         }
 
@@ -166,7 +168,7 @@ impl SecurityDbState {
         meta::set_vault_id(&conn, &vault_id).map_err(VaultError::Database)?;
 
         let algo = repo.cipher_algorithm();
-        let entry_count = match entries::rebuild_index(&conn, repo, dek, algo) {
+        let entry_count = match entries::rebuild_index(&conn, repo, dek, algo, now) {
             Ok(count) => count,
             Err(err) => {
                 drop(conn);
@@ -187,10 +189,11 @@ impl SecurityDbState {
         }
 
         // 重建出的库是全新空表：审计行随旧库一起消失，`local_db_rebuilt` 只能写进新库。
-        log(
+        log_at(
             &conn,
             AuditEvent::LocalDbRebuilt,
             Some(&entry_count.to_string()),
+            now,
         );
         drop(conn);
 
@@ -201,11 +204,14 @@ impl SecurityDbState {
         Ok(())
     }
 
-    fn backup_db_file(db_path: &Path) -> Result<PathBuf, VaultError> {
+    fn backup_db_file(
+        db_path: &Path,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<PathBuf, VaultError> {
         let backup_dir = Self::backup_dir_for(db_path)?;
         std::fs::create_dir_all(&backup_dir)?;
 
-        let timestamp = chrono::Utc::now().format("%Y%m%d-%H%M%S-%3f");
+        let timestamp = now.format("%Y%m%d-%H%M%S-%3f");
         let mut seq = 0u32;
         let mut backup_path = backup_dir.join(format!(
             "{}{}-{:03}{}",

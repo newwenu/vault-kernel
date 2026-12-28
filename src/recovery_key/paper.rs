@@ -6,7 +6,9 @@ use zeroize::Zeroize;
 const CRC32C: Crc<u32> = Crc::<u32>::new(&CRC_32_ISCSI);
 
 pub const PAPER_CHARS: usize = 40;
-pub const PAPER_GROUPS: usize = 5;
+// 只由本模块的单测消费（分组数断言），不参与任何构建产物。
+#[cfg(test)]
+const PAPER_GROUPS: usize = 5;
 pub const PAPER_GROUP_LEN: usize = 8;
 pub const PAPER_VERSION_BYTE: u8 = 0x02;
 pub const CROCKFORD_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";

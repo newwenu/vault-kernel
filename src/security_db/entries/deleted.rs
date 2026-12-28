@@ -3,7 +3,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use assistant_crypto::vault_crypto::derive_entry_key;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
-use crate::audit::{log as audit_log, AuditEvent};
+use crate::audit::{log_at, AuditEvent};
 use crate::dto::VaultEntrySummary;
 use crate::security_db::SecurityDbState;
 use crate::types::{VaultCategory, VaultEntryImport, VaultEntrySnapshot, VaultError};
@@ -35,7 +35,7 @@ impl SecurityDbState {
         self.with_transaction(|conn, session| {
             let dek = &session.dek;
             let dek_version = session.dek_version;
-            let now = crate::types::now_millis();
+            let now = self.now_millis();
             let affected = conn
                 .execute(
                     "UPDATE vault_entries SET deleted_at = NULL, revision = revision + 1, \
@@ -50,7 +50,7 @@ impl SecurityDbState {
 
             let snapshot = read_snapshot(conn, dek, dek_version, id)?;
             export(dek, &snapshot)?;
-            audit_log(conn, AuditEvent::VaultEntryRestored, Some(id));
+            log_at(conn, AuditEvent::VaultEntryRestored, Some(id), now);
             Ok(snapshot)
         })
     }
@@ -68,7 +68,7 @@ impl SecurityDbState {
         self.with_transaction(|conn, session| {
             let dek = &session.dek;
             let dek_version = session.dek_version;
-            let now = crate::types::now_millis();
+            let now = self.now_millis();
             let entry_key = derive_entry_key(dek, &entry.id);
 
             let encrypted_password = encrypt_opt(
@@ -178,10 +178,11 @@ impl SecurityDbState {
 
             let snapshot = read_snapshot(conn, dek, dek_version, &entry.id)?;
             export(dek, &snapshot)?;
-            audit_log(
+            log_at(
                 conn,
                 AuditEvent::VaultEntryRestored,
                 Some(&format!("{}@{}", entry.id, source)),
+                now,
             );
             Ok(snapshot)
         })
@@ -193,10 +194,11 @@ impl SecurityDbState {
                 .execute("DELETE FROM vault_entries WHERE deleted_at IS NOT NULL", [])
                 .map_err(|e| VaultError::Database(e.to_string()))?;
             if purged > 0 {
-                audit_log(
+                log_at(
                     conn,
                     AuditEvent::VaultEntryPurged,
                     Some(&purged.to_string()),
+                    self.now_millis(),
                 );
             }
             u32::try_from(purged)

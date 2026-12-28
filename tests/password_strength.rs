@@ -1,4 +1,4 @@
-use assistant_vault::password_strength::{estimate_strength, StrengthWarning};
+use assistant_vault::test_support::reexports::{estimate_strength, StrengthWarning};
 
 #[test]
 fn weak_password_low_score_and_warnings() {

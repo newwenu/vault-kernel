@@ -4,7 +4,7 @@ mod common;
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::VaultEntryCreate;
-use assistant_vault::security_db::SecurityDbState;
+use assistant_vault::test_support::reexports::SecurityDbState;
 use assistant_vault::types::{ImportOutcome, VaultCategory, VaultEntryImport, VaultError};
 use common::{cleanup, init_vault, temp_db_path, TempPath, STRONG_PW};
 

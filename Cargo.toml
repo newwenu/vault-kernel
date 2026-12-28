@@ -8,6 +8,7 @@ publish.workspace = true
 [features]
 slow-tests = []
 git-tests = []
+test-support = []
 
 [dependencies]
 assistant-config = { workspace = true }
@@ -53,6 +54,89 @@ assistant-testkit = { workspace = true }
 [[test]]
 name = "contract_bindings"
 path = "tests/contract_bindings.rs"
+
+# 经 `test_support` 转出面取内核符号的用例目标：门控走 Cargo `required-features`，
+# 不带 `test-support` 时整包 `cargo test` / `clippy --all-targets` 跳过该目标，
+# 显式 `cargo test --test <name>` 缺特性时报错退出（不退化为 0 用例静默通过）。
+[[test]]
+name = "audit"
+path = "tests/audit.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "biometric"
+path = "tests/biometric.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "conf"
+path = "tests/conf.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "dto_contract"
+path = "tests/dto_contract.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "egress_guard"
+path = "tests/egress_guard.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "lifecycle_integration"
+path = "tests/lifecycle_integration.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "password_strength"
+path = "tests/password_strength.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "recovery_key"
+path = "tests/recovery_key.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "security_db"
+path = "tests/security_db.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "session_lock"
+path = "tests/session_lock.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "sqlcipher_pragma"
+path = "tests/sqlcipher_pragma.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "sync_engine"
+path = "tests/sync_engine.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "vault_crud"
+path = "tests/vault_crud.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "vault_file"
+path = "tests/vault_file.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "vault_sync_db"
+path = "tests/vault_sync_db.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "port_catalog"
+path = "tests/port_catalog.rs"
+required-features = ["test-support"]
 
 [lints]
 workspace = true

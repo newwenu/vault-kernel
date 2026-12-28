@@ -11,6 +11,9 @@ use assistant_sync::types::SyncError;
 
 pub use crate::dto::integrity::IntegrityResult;
 pub use entry::{decode_entry_content, peek_entry_dek_version};
+
+// `canonical_meta_bytes` 只由测试支撑面消费（`test_support::reexports`），生产构建不产生该符号。
+#[cfg(any(test, feature = "test-support"))]
 pub use meta::canonical_meta_bytes;
 
 const ENTRIES_DIR: &str = "entries";
