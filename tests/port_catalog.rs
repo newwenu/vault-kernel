@@ -293,14 +293,13 @@ fn port_files_match_catalog_rows() {
 }
 
 #[test]
-fn port_surface_has_no_platform_crate_reference() {
+fn kernel_sources_have_no_platform_crate_reference() {
     let src = crate_root().join("src");
     let mut files = Vec::new();
-    collect_rust_files(&src.join("port"), &mut files);
-    collect_rust_files(&src.join("test_support"), &mut files);
+    collect_rust_files(&src, &mut files);
     assert!(
-        files.len() >= 11,
-        "扫描仅命中 {} 个文件，端口面路径解析可能已失效",
+        files.len() > 40,
+        "扫描仅命中 {} 个源文件，内核源码路径解析可能已失效",
         files.len()
     );
 
@@ -317,7 +316,7 @@ fn port_surface_has_no_platform_crate_reference() {
     }
     assert!(
         violations.is_empty(),
-        "端口面与测试支撑面出现平台 crate 引用：\n{}",
+        "内核源码出现平台 crate 引用（闭包有、源码须零引用）：\n{}",
         violations.join("\n")
     );
 }

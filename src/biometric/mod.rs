@@ -1,12 +1,5 @@
 use assistant_crypto::error::VaultError;
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "windows")]
-mod windows;
-
 pub trait BiometricKeyStore: Send + Sync {
     fn is_available(&self) -> Result<bool, VaultError>;
     fn set_key(&self, key_id: &str, data: &[u8]) -> Result<(), VaultError>;
@@ -30,31 +23,5 @@ pub trait BiometricKeyStore: Send + Sync {
     /// Windows Hello（TPM）天然满足，默认返回 true。
     fn acl_satisfied(&self) -> Result<bool, VaultError> {
         Ok(true)
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub fn warm_up_keyring_backend() -> Result<(), String> {
-    match *keyring::Entry::store_status() {
-        Ok(()) => Ok(()),
-        Err(ref e) => Err(e.to_string()),
-    }
-}
-
-pub fn create_key_store() -> Box<dyn BiometricKeyStore> {
-    #[cfg(target_os = "windows")]
-    {
-        log::trace!("Biometric key store: Windows Hello");
-        Box::new(windows::WindowsHelloKeyStore)
-    }
-    #[cfg(target_os = "macos")]
-    {
-        log::debug!("Biometric key store: Touch ID");
-        Box::new(macos::TouchIdKeyStore)
-    }
-    #[cfg(target_os = "linux")]
-    {
-        log::debug!("Biometric key store: libsecret");
-        Box::new(linux::LibsecretKeyStore)
     }
 }

@@ -82,13 +82,7 @@ const API_SURFACE: &[(&str, &[&str])] = &[
     ),
     (
         "storage",
-        &[
-            "BiometricKeyStore",
-            "SecurityDbState",
-            "VaultFileManager",
-            "create_key_store",
-            "warm_up_keyring_backend",
-        ],
+        &["BiometricKeyStore", "SecurityDbState", "VaultFileManager"],
     ),
     ("sync", &["SyncEngine", "conflict_audit_detail"]),
 ];

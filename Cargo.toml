@@ -34,19 +34,6 @@ crc = { workspace = true }
 zxcvbn = { workspace = true }
 ts-rs = { workspace = true }
 
-[target.'cfg(target_os = "windows")'.dependencies]
-keyring = { workspace = true }
-windows = { workspace = true }
-windows-future = { workspace = true }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-core-foundation = { workspace = true }
-security-framework = { workspace = true }
-security-framework-sys = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-libsecret = { workspace = true }
-
 [dev-dependencies]
 assistant-contract = { path = "../assistant-contract" }
 assistant-testkit = { workspace = true }
