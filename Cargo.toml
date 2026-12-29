@@ -31,6 +31,8 @@ argon2 = { workspace = true }
 hkdf = { workspace = true }
 crc = { workspace = true }
 zxcvbn = { workspace = true }
+ssh-key = { workspace = true }
+rsa = { workspace = true }
 ts-rs = { workspace = true }
 
 [dev-dependencies]
@@ -117,6 +119,16 @@ required-features = ["test-support"]
 [[test]]
 name = "port_catalog"
 path = "tests/port_catalog.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "clipboard_lease"
+path = "tests/clipboard_lease.rs"
+required-features = ["test-support"]
+
+[[test]]
+name = "ssh_key"
+path = "tests/ssh_key.rs"
 required-features = ["test-support"]
 
 [lints]

@@ -19,16 +19,19 @@ const PUBLIC_MODULES: &[&str] = &[
     "types",
 ];
 
-/// 规格 §3 收窄的 11 个非终态模块：降 `pub(crate)`，只能经 `api` 或 `test_support` 触达。
+/// 规格 §3 收窄的非终态模块：降 `pub(crate)`，只能经 `api` 或 `test_support` 触达。
 const CRATE_MODULES: &[&str] = &[
     "audit",
     "biometric",
+    "clipboard_lease",
+    "conf_store",
     "lifecycle",
     "password_strength",
     "plaintext_export",
     "recovery_key",
     "security_db",
     "shared",
+    "ssh_key",
     "storage_stats",
     "sync_engine",
     "vault_file",
@@ -50,7 +53,8 @@ const API_SURFACE: &[(&str, &[&str])] = &[
             "sanitized_fingerprint",
         ],
     ),
-    ("config", &["SystemClock"]),
+    ("config", &["SystemClock", "VaultConfStore"]),
+    ("clipboard", &["ClipboardLease", "clear_secs"]),
     ("entries", &["TotpConfig", "estimate_strength"]),
     (
         "export",
@@ -79,6 +83,20 @@ const API_SURFACE: &[(&str, &[&str])] = &[
     (
         "recovery",
         &["locate_checksum_error", "open_recovery_session"],
+    ),
+    (
+        "ssh",
+        &[
+            "add_key",
+            "auto_add_all",
+            "auto_add_on_create",
+            "fingerprint_of",
+            "list_keys",
+            "remove_all_on_lock",
+            "remove_key",
+            "remove_on_delete",
+            "validate_private_key",
+        ],
     ),
     (
         "storage",

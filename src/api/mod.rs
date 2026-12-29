@@ -7,10 +7,12 @@
 //! 4. 转出符号以 `tests/public_surface.rs` 的 `API_SURFACE` 快照为基线，只减不增。
 
 pub mod audit;
+pub mod clipboard;
 pub mod config;
 pub mod entries;
 pub mod export;
 pub mod lifecycle;
 pub mod recovery;
+pub mod ssh;
 pub mod storage;
 pub mod sync;

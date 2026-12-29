@@ -390,6 +390,29 @@ fn clipboard_row_declares_read_write_clear_capabilities() {
     );
 }
 
+/// A4 / A5（S4 PB3）：第 6、7 行的 `production` 指向平台 crate 模块路径，阶段标记已摘除。
+#[test]
+fn clipboard_and_ssh_agent_rows_point_at_the_platform_crate() {
+    for name in ["Clipboard", "SshAgent"] {
+        let row = PORTS
+            .iter()
+            .find(|spec| spec.name == name)
+            .unwrap_or_else(|| panic!("{} 行缺失", name));
+        assert!(
+            row.production.contains("assistant-vault-platform"),
+            "{} 行 production 必须指向平台 crate：{:?}",
+            name,
+            row.production
+        );
+        assert!(
+            !row.production.contains("（S4）"),
+            "{} 行 production 不得保留阶段标记：{:?}",
+            name,
+            row.production
+        );
+    }
+}
+
 /// 端口面禁止出现的平台/宿主库标识。用 `use` 形态的 token 避免散文误命中。
 /// `arboard::` 由 S4 PB1 追加：剪贴板实现必须住在 assistant-vault-platform。
 const PLATFORM_TOKENS: [&str; 10] = [

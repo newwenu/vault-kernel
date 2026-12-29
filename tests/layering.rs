@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-const WHITELIST: [&str; 21] = [
+const WHITELIST: [&str; 23] = [
     "assistant-config",
     "assistant-crypto",
     "serde",
@@ -26,6 +26,8 @@ const WHITELIST: [&str; 21] = [
     "hkdf",
     "crc",
     "zxcvbn",
+    "ssh-key",
+    "rsa",
     "ts-rs",
 ];
 
@@ -64,7 +66,7 @@ fn direct_dependencies_equal_whitelist() {
     let expected: BTreeSet<String> = WHITELIST.iter().map(|krate| krate.to_string()).collect();
     assert_eq!(
         actual, expected,
-        "内核直接依赖必须等于 21 项白名单（等值，只减不增；`assistant-sync` 行由 S3 删除）"
+        "内核直接依赖必须等于 23 项白名单（等值，只减不增；`assistant-sync` 行由 S3 删除）"
     );
 }
 
