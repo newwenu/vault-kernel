@@ -331,8 +331,8 @@ pub fn rotate_dek(
     })
 }
 
-fn sync_error_to_vault_error(err: assistant_sync::types::SyncError) -> VaultError {
-    use assistant_sync::types::SyncError;
+fn sync_error_to_vault_error(err: crate::types::sync::SyncError) -> VaultError {
+    use crate::types::sync::SyncError;
     match err {
         SyncError::Io(msg) => VaultError::Io(std::io::Error::other(msg)),
         SyncError::EntryCorrupted(msg) => VaultError::EntryCorrupted(msg),

@@ -6,8 +6,8 @@ mod meta;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::types::sync::SyncError;
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_sync::types::SyncError;
 
 pub use crate::dto::integrity::IntegrityResult;
 pub use entry::{decode_entry_content, peek_entry_dek_version};

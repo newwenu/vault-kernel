@@ -6,6 +6,8 @@ pub use assistant_crypto::error::VaultError;
 
 pub use crate::shared::*;
 
+pub mod sync;
+
 /// Unix **毫秒**时间戳别名。wire 上为 JSON number，最大可精确表示值为 2^53-1。
 pub type Millis = i64;
 

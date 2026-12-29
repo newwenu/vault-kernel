@@ -1,4 +1,4 @@
-use assistant_sync::types::{
+use crate::types::sync::{
     ConflictFile, ConflictPreview, ConflictResolution, EntryPreview, HistoryCommit, Readyness,
     SyncError,
 };
@@ -18,7 +18,8 @@ impl SyncEngine {
             .git_sync
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .detect_conflicts()?;
+            .detect_conflicts()
+            .map_err(SyncError::from)?;
         attach_conflict_titles(security_db, &mut conflicts);
         Ok(conflicts)
     }
@@ -44,17 +45,17 @@ impl SyncEngine {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
             match resolution {
                 ConflictResolution::UseLocal => {
-                    git.resolve_conflict_local(path)?;
+                    git.resolve_conflict_local(path).map_err(SyncError::from)?;
                     None
                 }
                 ConflictResolution::UseRemote => {
-                    let content = git.show_file(":3", path)?;
-                    git.resolve_conflict_remote(path)?;
+                    let content = git.show_file(":3", path).map_err(SyncError::from)?;
+                    git.resolve_conflict_remote(path).map_err(SyncError::from)?;
                     Some(content)
                 }
                 ConflictResolution::MergeBoth => {
-                    let content = git.show_file(":3", path)?;
-                    git.resolve_conflict_local(path)?;
+                    let content = git.show_file(":3", path).map_err(SyncError::from)?;
+                    git.resolve_conflict_local(path).map_err(SyncError::from)?;
                     Some(content)
                 }
                 ConflictResolution::Skip => None,
@@ -86,9 +87,9 @@ impl SyncEngine {
         {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
             if use_remote {
-                git.resolve_conflict_remote(path)?;
+                git.resolve_conflict_remote(path).map_err(SyncError::from)?;
             } else {
-                git.resolve_conflict_local(path)?;
+                git.resolve_conflict_local(path).map_err(SyncError::from)?;
             }
         }
 
@@ -203,12 +204,12 @@ impl SyncEngine {
         limit: usize,
     ) -> Result<Vec<HistoryCommit>, SyncError> {
         let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-        if !git.is_init() {
+        if !git.is_initialized() {
             return Err(SyncError::NotInitialized);
         }
 
         let path = entry_id.map(entry_rel_path);
-        let raw = git.log(path.as_deref(), limit)?;
+        let raw = git.log(path.as_deref(), limit).map_err(SyncError::from)?;
 
         Ok(raw
             .into_iter()
@@ -250,7 +251,7 @@ impl SyncEngine {
 
         let (local_content, remote_content, local_meta, remote_meta) = {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
             (
@@ -317,10 +318,10 @@ impl SyncEngine {
 
         let content = {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
-            git.show_file(stage, path)?
+            git.show_file(stage, path).map_err(SyncError::from)?
         };
 
         let dek_guard = security_db.get_dek().map_err(|_| SyncError::VaultLocked)?;
@@ -392,10 +393,10 @@ impl SyncEngine {
         let path = entry_rel_path(entry_id);
         let content = {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
-            git.show_file(commit, &path)?
+            git.show_file(commit, &path).map_err(SyncError::from)?
         };
 
         let dek_guard = security_db.get_dek().map_err(|_| SyncError::VaultLocked)?;

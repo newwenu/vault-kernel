@@ -5,10 +5,9 @@
 
 use std::collections::BTreeSet;
 
-const WHITELIST: [&str; 22] = [
+const WHITELIST: [&str; 21] = [
     "assistant-config",
     "assistant-crypto",
-    "assistant-sync",
     "serde",
     "serde_json",
     "log",
@@ -29,6 +28,10 @@ const WHITELIST: [&str; 22] = [
     "zxcvbn",
     "ts-rs",
 ];
+
+// dev 面只保留不经反向依赖的支撑 crate：真实 git 后端的联调用例住
+// `assistant-sync/tests`（`assistant-sync → assistant-vault` 是产品依赖，
+// 本 crate dev-depend 它会形成包级环）。
 
 const DEV_DEPENDENCIES: [&str; 2] = ["assistant-contract", "assistant-testkit"];
 
@@ -61,7 +64,7 @@ fn direct_dependencies_equal_whitelist() {
     let expected: BTreeSet<String> = WHITELIST.iter().map(|krate| krate.to_string()).collect();
     assert_eq!(
         actual, expected,
-        "内核直接依赖必须等于 22 项白名单（等值，只减不增；其中 `assistant-sync` 行为 S3 的删除对象）"
+        "内核直接依赖必须等于 21 项白名单（等值，只减不增；`assistant-sync` 行由 S3 删除）"
     );
 }
 

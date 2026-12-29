@@ -197,7 +197,7 @@ fn t_c13_repository_forbidden_file_is_rejected() {
     assert!(
         matches!(
             err,
-            assistant_sync::types::SyncError::RepositoryContainsForbiddenFile(_)
+            assistant_vault::types::sync::SyncError::RepositoryContainsForbiddenFile(_)
         ),
         "unexpected: {:?}",
         err
@@ -222,7 +222,7 @@ fn t_c9_entry_file_version_one_is_rejected() {
     assert!(
         matches!(
             err,
-            assistant_sync::types::SyncError::UnsupportedEntryFileVersion(_)
+            assistant_vault::types::sync::SyncError::UnsupportedEntryFileVersion(_)
         ),
         "unexpected: {:?}",
         err
@@ -243,7 +243,7 @@ fn t_c9_entry_file_missing_version_is_rejected() {
     assert!(
         matches!(
             err,
-            assistant_sync::types::SyncError::UnsupportedEntryFileVersion(_)
+            assistant_vault::types::sync::SyncError::UnsupportedEntryFileVersion(_)
         ),
         "unexpected: {:?}",
         err

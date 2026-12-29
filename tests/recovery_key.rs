@@ -7,26 +7,29 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_sync::types::SyncConfig;
 use assistant_vault::dto::VaultEntryCreate;
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
     decode_paper, encode_paper, export_recovery_key, initialize, open_recovery_session,
     recovery_backup, unlock, SecurityDbState, SyncEngine, VaultFileManager,
 };
+use assistant_vault::types::sync::SyncConfig;
 use assistant_vault::types::{VaultCategory, VaultError as DomainError};
 use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 
 fn engine_for(path: &Path) -> SyncEngine {
+    let vault_dir = path.parent().unwrap().join("vault");
+    let config = SyncConfig {
+        remote_url: None,
+        remote_name: "origin".to_string(),
+        ssh_key_path: None,
+    };
     SyncEngine::new(
-        path.parent().unwrap().join("vault"),
-        SyncConfig {
-            remote_url: None,
-            remote_name: "origin".to_string(),
-            ssh_key_path: None,
-        },
+        vault_dir,
+        config,
         Box::new(|| CipherAlgorithm::Aes256Gcm),
+        Box::new(assistant_vault::test_support::doubles::InMemoryRemote::new()),
     )
 }
 

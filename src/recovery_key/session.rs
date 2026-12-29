@@ -5,10 +5,10 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
+use crate::types::sync::SyncError;
 use assistant_crypto::error::VaultError;
 use assistant_crypto::vault_crypto::derive_meta_key;
 use assistant_crypto::vault_crypto::types::Dek;
-use assistant_sync::types::SyncError;
 
 use crate::types::PlainEntry;
 use crate::vault_file::types::{ManifestEntry, VaultManifest};

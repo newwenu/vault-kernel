@@ -13,7 +13,6 @@ test-support = []
 [dependencies]
 assistant-config = { workspace = true }
 assistant-crypto = { workspace = true }
-assistant-sync = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
@@ -98,11 +97,6 @@ required-features = ["test-support"]
 [[test]]
 name = "sqlcipher_pragma"
 path = "tests/sqlcipher_pragma.rs"
-required-features = ["test-support"]
-
-[[test]]
-name = "sync_engine"
-path = "tests/sync_engine.rs"
 required-features = ["test-support"]
 
 [[test]]

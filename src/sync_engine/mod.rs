@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use assistant_sync::git_sync::GitSync;
-use assistant_sync::types::{PendingRemovals, SyncConfig};
-
+use crate::port::sync::SyncTransport;
+use crate::types::sync::{PendingRemovals, SyncConfig};
 use crate::vault_file::{CipherProvider, VaultFileManager};
 
 mod export;
@@ -47,23 +46,35 @@ pub fn conflict_audit_detail(path: &str, side: &str, field: &str, resolved: bool
 }
 
 pub struct SyncEngine {
-    git_sync: Mutex<GitSync>,
+    git_sync: Mutex<Box<dyn SyncTransport>>,
     vault_file: Arc<VaultFileManager>,
     config: Mutex<SyncConfig>,
     pending_removals: Mutex<Option<PendingRemovals>>,
 }
 
 impl SyncEngine {
-    /// 过渡构造入口：自建仓库实例，仅供既有测试使用。应用层应改用 `new_with_repo`。
-    pub fn new(vault_dir: PathBuf, config: SyncConfig, cipher: CipherProvider) -> Self {
-        Self::new_with_repo(Arc::new(VaultFileManager::new(vault_dir, cipher)), config)
+    /// 过渡构造入口：仅供既有测试使用，`transport` 由调用方注入。应用层应改用 `new_with_repo`。
+    pub fn new(
+        vault_dir: PathBuf,
+        config: SyncConfig,
+        cipher: CipherProvider,
+        transport: Box<dyn SyncTransport>,
+    ) -> Self {
+        Self::new_with_repo(
+            Arc::new(VaultFileManager::new(vault_dir, cipher)),
+            config,
+            transport,
+        )
     }
 
     /// 复用应用层 `VaultRepo` 持有的同一实例：git 目录直接取自仓库句柄，保证两者指向同一路径。
-    pub fn new_with_repo(repo: Arc<VaultFileManager>, config: SyncConfig) -> Self {
-        let git_sync = GitSync::new(repo.vault_dir().to_path_buf(), config.clone());
+    pub fn new_with_repo(
+        repo: Arc<VaultFileManager>,
+        config: SyncConfig,
+        transport: Box<dyn SyncTransport>,
+    ) -> Self {
         Self {
-            git_sync: Mutex::new(git_sync),
+            git_sync: Mutex::new(transport),
             vault_file: repo,
             config: Mutex::new(config),
             pending_removals: Mutex::new(None),

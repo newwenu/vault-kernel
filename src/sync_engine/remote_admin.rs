@@ -1,4 +1,4 @@
-use assistant_sync::types::{RemoteStatus, RepositoryState, SyncConfig, SyncError};
+use crate::types::sync::{RemoteStatus, RepositoryState, SyncConfig, SyncError};
 
 use super::SyncEngine;
 
@@ -36,6 +36,7 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .init()
+            .map_err(SyncError::from)
     }
 
     pub fn clone_repo(&self, url: &str) -> Result<(), SyncError> {
@@ -43,20 +44,23 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone(url, true)
+            .map_err(SyncError::from)
     }
 
     pub fn add_remote(&self, remote: &str, url: &str) -> Result<(), SyncError> {
         self.git_sync
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .add_remote_url(remote, url)
+            .add_remote(remote, url)
+            .map_err(SyncError::from)
     }
 
     pub fn set_remote(&self, remote: &str, url: &str) -> Result<(), SyncError> {
         self.git_sync
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .set_remote_url(remote, url)
+            .set_remote(remote, url)
+            .map_err(SyncError::from)
     }
 
     pub fn remove_remote(&self, remote: &str) -> Result<(), SyncError> {
@@ -64,6 +68,7 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove_remote(remote)
+            .map_err(SyncError::from)
     }
 
     pub fn abort_repo_state(&self) -> Result<RepositoryState, SyncError> {
@@ -71,6 +76,7 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .abort_state()
+            .map_err(SyncError::from)
     }
 
     pub fn discard_local_changes(&self) -> Result<(), SyncError> {
@@ -78,6 +84,7 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .reset_hard_all()
+            .map_err(SyncError::from)
     }
 
     pub fn test_connection(&self, url: Option<&str>) -> Result<usize, SyncError> {
@@ -92,12 +99,12 @@ impl SyncEngine {
                 .clone()
                 .ok_or_else(|| SyncError::GitCli("No remote URL configured".to_string()))?,
         };
-        git.ls_remote(&target)
+        git.ls_remote(&target).map_err(SyncError::from)
     }
 
     pub fn ensure_remote(&self, remote: &str, url: &str) -> Result<(), SyncError> {
         let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-        if !git.is_init() {
+        if !git.is_initialized() {
             return Ok(());
         }
         if let Ok(existing) = git.remote_url(remote) {
@@ -106,9 +113,9 @@ impl SyncEngine {
             }
         }
         if git.remotes()?.iter().any(|r| r == remote) {
-            git.set_remote_url(remote, url)
+            git.set_remote(remote, url).map_err(SyncError::from)
         } else {
-            git.add_remote_url(remote, url)
+            git.add_remote(remote, url).map_err(SyncError::from)
         }
     }
 
@@ -117,11 +124,12 @@ impl SyncEngine {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remote_status(fetch)
+            .map_err(SyncError::from)
     }
 
     pub fn remote_url(&self, remote: &str) -> Result<Option<String>, SyncError> {
         let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-        if !git.is_init() {
+        if !git.is_initialized() {
             return Ok(None);
         }
         match git.remote_url(remote) {

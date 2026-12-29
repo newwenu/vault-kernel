@@ -168,11 +168,16 @@ fn trait_rows_construct_dyn_doubles() {
 
     let clipboard_double = Arc::new(RecordingClipboard::new());
     let clipboard: Arc<dyn Clipboard> = clipboard_double.clone();
+    assert!(
+        clipboard.read().unwrap().is_none(),
+        "空剪贴板的读端口必须返回 None"
+    );
     clipboard.write("synthetic-secret").unwrap();
     clipboard.clear().unwrap();
     assert_eq!(
         clipboard_double.calls(),
         vec![
+            ClipboardCall::Read,
             ClipboardCall::Write("synthetic-secret".to_string()),
             ClipboardCall::Clear
         ]
@@ -371,8 +376,23 @@ fn time_source_is_confined_to_system_clock() {
     );
 }
 
+/// A1（S4 PB1）：Clipboard 能力集逐项断言，顺序与 `port::clipboard::Clipboard` 声明一致。
+#[test]
+fn clipboard_row_declares_read_write_clear_capabilities() {
+    let row = PORTS
+        .iter()
+        .find(|spec| spec.name == "Clipboard")
+        .expect("Clipboard 行缺失");
+    let expected: &[&str] = &["read", "write", "clear"];
+    assert_eq!(
+        row.capabilities, expected,
+        "Clipboard 能力集必须为 read / write / clear（`read` 前置），只增不删"
+    );
+}
+
 /// 端口面禁止出现的平台/宿主库标识。用 `use` 形态的 token 避免散文误命中。
-const PLATFORM_TOKENS: [&str; 9] = [
+/// `arboard::` 由 S4 PB1 追加：剪贴板实现必须住在 assistant-vault-platform。
+const PLATFORM_TOKENS: [&str; 10] = [
     "keyring",
     "security-framework",
     "core-foundation",
@@ -382,4 +402,5 @@ const PLATFORM_TOKENS: [&str; 9] = [
     "windows::",
     "machine-uid",
     "dirs-sys",
+    "arboard::",
 ];

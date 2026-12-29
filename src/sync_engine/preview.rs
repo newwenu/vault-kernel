@@ -1,7 +1,6 @@
-use assistant_sync::git_sync::GitSync;
-use assistant_sync::types::{ConflictFile, EntryPreview, EntryPreviewField};
-
+use crate::port::sync::SyncTransport;
 use crate::security_db::SecurityDbState;
+use crate::types::sync::{ConflictFile, EntryPreview, EntryPreviewField};
 use crate::vault_file::types::{EntryBlobV2, ImportedEntry};
 
 const MASKED: &str = "•••";
@@ -57,10 +56,11 @@ pub(super) fn parse_entry_id(path: &str) -> Option<String> {
         .map(|id| id.to_string())
 }
 
-pub(super) fn collect_conflicts(git: &GitSync) -> Vec<ConflictFile> {
+pub(super) fn collect_conflicts(git: &dyn SyncTransport) -> Vec<ConflictFile> {
     match git.detect_conflicts() {
         Ok(conflicts) => conflicts,
         Err(e) => {
+            let e = crate::types::sync::SyncError::from(e);
             log::warn!("Failed to enumerate conflicted files: {e}");
             Vec::new()
         }

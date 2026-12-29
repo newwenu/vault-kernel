@@ -1,22 +1,22 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
-use assistant_sync::git_sync::GitSync;
-use assistant_sync::types::SyncConfig;
 use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
     initialize, sync_write_meta, unlock, SecurityDbState, SyncEngine, VaultFileManager,
 };
+use assistant_vault::types::sync::SyncConfig;
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultEntrySnapshot};
 
 pub const PASSWORD: &str = "Str0ng#P@ssw0rd!2025";
 pub const OTHER_PASSWORD: &str = "An0ther#P@ssw0rd!2026";
 
+/// 真实 git 后端的联调用例已迁 `assistant-sync/tests`（dev 侧反向依赖会与
+/// S3 的 `assistant-sync → assistant-vault` 形成包级环）；本模块只留不触 git 的夹具。
 pub fn git_env() {
     static ONCE: OnceLock<()> = OnceLock::new();
     ONCE.get_or_init(|| {
@@ -185,16 +185,14 @@ pub fn meta_path(vault_dir: &Path) -> PathBuf {
     vault_dir.join(".vault-meta")
 }
 
+/// 不需要真实 git 的用例用内存替身（导出 / 导入 / meta 断言与后端实现无关）。
 pub fn engine(dir: &Path) -> SyncEngine {
     SyncEngine::new(
         dir.join("vault"),
         SyncConfig::default(),
         Box::new(|| CipherAlgorithm::Aes256Gcm),
+        Box::new(assistant_vault::test_support::doubles::InMemoryRemote::new()),
     )
-}
-
-pub fn git_repo(path: PathBuf) -> GitSync {
-    GitSync::new(path, SyncConfig::default())
 }
 
 pub fn seed_meta(engine: &SyncEngine, db: &SecurityDbState) {
@@ -224,23 +222,4 @@ pub fn write_remote(engine: &SyncEngine, db: &SecurityDbState, snapshots: &[Vaul
     }
     drop(dek_guard);
     rewrite_meta(engine, db);
-}
-
-pub fn bare_repo(dir: &Path) -> PathBuf {
-    git_env();
-    let path = dir.join("remote.git");
-    let status = Command::new("git")
-        .args(["init", "-q", "--bare"])
-        .arg(&path)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    path
-}
-
-pub fn commit_repo(engine: &SyncEngine, msg: &str) {
-    git_env();
-    git_repo(engine.vault_file_manager().vault_dir().to_path_buf())
-        .commit_all(msg, false)
-        .unwrap();
 }

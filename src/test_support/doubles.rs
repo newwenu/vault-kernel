@@ -15,6 +15,7 @@ use crate::port::roots::VaultRoots;
 use crate::port::secret::SecretStore;
 use crate::port::ssh_agent::{SshAgent, SshKeyEntry};
 use crate::port::sync::{RemoteState, SyncTransport, SyncTransportError};
+use crate::types::sync::{ConflictFile, RawLogEntry, Readyness, RemoteStatus, RepositoryState};
 use crate::types::Millis;
 
 const DB_FILE: &str = "security.db";
@@ -258,17 +259,20 @@ impl BiometricGate for FakeGate {
 /// 一次剪贴板调用。记录而非只留末态，是为了断言「写入后确实被清空」。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardCall {
+    Read,
     Write(String),
     Clear,
 }
 
 pub struct RecordingClipboard {
+    content: Mutex<Option<String>>,
     calls: Mutex<Vec<ClipboardCall>>,
 }
 
 impl RecordingClipboard {
     pub fn new() -> Self {
         Self {
+            content: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
         }
     }
@@ -286,13 +290,20 @@ impl Default for RecordingClipboard {
 
 impl Clipboard for RecordingClipboard {
     fn write(&self, text: &str) -> Result<(), VaultError> {
+        *lock(&self.content) = Some(text.to_string());
         lock(&self.calls).push(ClipboardCall::Write(text.to_string()));
         Ok(())
     }
 
     fn clear(&self) -> Result<(), VaultError> {
+        *lock(&self.content) = None;
         lock(&self.calls).push(ClipboardCall::Clear);
         Ok(())
+    }
+
+    fn read(&self) -> Result<Option<String>, VaultError> {
+        lock(&self.calls).push(ClipboardCall::Read);
+        Ok(lock(&self.content).clone())
     }
 }
 
@@ -463,5 +474,198 @@ impl SyncTransport for InMemoryRemote {
             state.fetched = true;
         }
         Ok(state)
+    }
+
+    fn finalize(&self, _message: &str, _force: bool) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        if lock(&self.state).upstream.is_none() {
+            return Err(SyncTransportError::NotInitialized);
+        }
+        *lock(&self.pushes) += 1;
+        Ok(())
+    }
+
+    fn remote_status(&self, fetch: bool) -> Result<RemoteStatus, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let state = lock(&self.state).clone();
+        Ok(RemoteStatus {
+            upstream: state.upstream.clone(),
+            ahead: state.ahead,
+            behind: state.behind,
+            fetched: state.fetched || fetch,
+            checked_at: 0,
+            error_kind: None,
+            error_detail: None,
+        })
+    }
+
+    fn is_initialized(&self) -> bool {
+        lock(&self.state).upstream.is_some()
+    }
+
+    fn has_remote(&self) -> Result<bool, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(lock(&self.state).upstream.is_some())
+    }
+
+    fn state(&self) -> Result<RepositoryState, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(RepositoryState::Clean)
+    }
+
+    fn readyness(&self) -> Result<Readyness, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        if lock(&self.state).upstream.is_some() {
+            Ok(Readyness::Ready)
+        } else {
+            Ok(Readyness::NoRemote)
+        }
+    }
+
+    fn ls_remote(&self, _url: &str) -> Result<usize, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(1)
+    }
+
+    fn remote_url(&self, _remote: &str) -> Result<String, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        lock(&self.state)
+            .upstream
+            .clone()
+            .ok_or(SyncTransportError::NotInitialized)
+    }
+
+    fn remotes(&self) -> Result<Vec<String>, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(Vec::new())
+    }
+
+    fn set_remote(&self, _remote: &str, url: &str) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        lock(&self.state).upstream = Some(url.to_string());
+        Ok(())
+    }
+
+    fn add_remote(&self, _remote: &str, url: &str) -> Result<(), SyncTransportError> {
+        self.set_remote(_remote, url)
+    }
+
+    fn remove_remote(&self, _remote: &str) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        lock(&self.state).upstream = None;
+        Ok(())
+    }
+
+    fn ensure_upstream(&self) -> Result<bool, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(lock(&self.state).upstream.is_some())
+    }
+
+    fn prepare(&self) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    fn log(
+        &self,
+        _path: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<RawLogEntry>, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(Vec::new())
+    }
+
+    fn show_file(&self, _reference: &str, _path: &str) -> Result<String, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(String::new())
+    }
+
+    fn last_commit_info(
+        &self,
+        _reference: Option<&str>,
+        _path: &str,
+    ) -> Result<(String, i64), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok((String::new(), 0))
+    }
+
+    fn detect_conflicts(&self) -> Result<Vec<ConflictFile>, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(Vec::new())
+    }
+
+    fn resolve_conflict_local(&self, _path: &str) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    fn resolve_conflict_remote(&self, _path: &str) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    fn init(&self) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    fn clone(&self, url: &str, _quiet: bool) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        lock(&self.state).upstream = Some(url.to_string());
+        Ok(())
+    }
+
+    fn abort_state(&self) -> Result<RepositoryState, SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(RepositoryState::Clean)
+    }
+
+    fn reset_hard_all(&self) -> Result<(), SyncTransportError> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        Ok(())
     }
 }

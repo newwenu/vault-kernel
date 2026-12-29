@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::types::sync::SyncError;
 use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek, VaultPlaintext};
 use assistant_crypto::vault_crypto::{derive_entry_key, entry_file_aad};
-use assistant_sync::types::SyncError;
 
 use crate::types::{VaultCategory, VaultEntryImport, VaultEntrySnapshot};
 

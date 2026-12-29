@@ -4,4 +4,6 @@ use assistant_crypto::error::VaultError;
 pub trait Clipboard: Send + Sync {
     fn write(&self, text: &str) -> Result<(), VaultError>;
     fn clear(&self) -> Result<(), VaultError>;
+    /// 读当前内容；`None` 表示剪贴板为空或内容不可读（对应平台侧 `ContentNotAvailable`）。
+    fn read(&self) -> Result<Option<String>, VaultError>;
 }

@@ -1,7 +1,7 @@
 use assistant_crypto::error::VaultError;
-use assistant_sync::types::SyncError;
 
 use crate::dto::error::{VaultErrorCode, VaultErrorDto};
+use crate::types::sync::SyncError;
 
 impl From<VaultError> for VaultErrorDto {
     fn from(v: VaultError) -> Self {
@@ -78,7 +78,7 @@ impl From<SyncError> for VaultErrorDto {
             }
             SyncError::Other(_) => VaultErrorCode::Internal,
         };
-        let message = assistant_sync::redact::redact_url_userinfo(&v.to_string());
+        let message = crate::types::sync::redact_url_userinfo(&v.to_string());
         VaultErrorDto::new(code, message)
     }
 }

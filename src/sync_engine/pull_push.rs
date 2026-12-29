@@ -1,9 +1,9 @@
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::derive_meta_key;
-use assistant_sync::types::{
+use crate::types::sync::{
     ImportReport, ImportSummary, PendingRemovalEntry, PendingRemovals, RepositoryState, SyncError,
     SyncResult, UnreadableReason,
 };
+use assistant_crypto::error::VaultError;
+use assistant_crypto::vault_crypto::derive_meta_key;
 
 use crate::security_db::SecurityDbState;
 use crate::types::{ImportOutcome, VaultEntryImport};
@@ -89,22 +89,25 @@ impl SyncEngine {
 
         {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
 
-            if !git.has_remote()? {
+            if !git.has_remote().map_err(SyncError::from)? {
                 return Ok(SyncResult::NoRemote);
             }
 
-            git.ensure_upstream()?;
+            git.ensure_upstream().map_err(SyncError::from)?;
 
-            match git.pull() {
+            match git.pull().map_err(SyncError::from) {
                 Ok(()) => {}
                 Err(e) => {
-                    let mut conflicts = collect_conflicts(&git);
-                    let blocked =
-                        !conflicts.is_empty() || !matches!(git.state()?, RepositoryState::Clean);
+                    let mut conflicts = collect_conflicts(git.as_ref());
+                    let blocked = !conflicts.is_empty()
+                        || !matches!(
+                            git.state().map_err(SyncError::from)?,
+                            RepositoryState::Clean
+                        );
                     if !blocked {
                         return Err(e);
                     }
@@ -340,11 +343,11 @@ impl SyncEngine {
         {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
 
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
 
-            if !git.has_remote()? {
+            if !git.has_remote().map_err(SyncError::from)? {
                 return Err(SyncError::NoRemoteConfigured);
             }
         }
@@ -365,11 +368,11 @@ impl SyncEngine {
         let has_remote = {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
 
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
 
-            git.has_remote()?
+            git.has_remote().map_err(SyncError::from)?
         };
 
         if !has_remote {
@@ -382,9 +385,12 @@ impl SyncEngine {
         if let Err(e) = self.prepare() {
             let (mut conflicts, blocked) = {
                 let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
-                let conflicts = collect_conflicts(&git);
-                let blocked =
-                    !conflicts.is_empty() || !matches!(git.state()?, RepositoryState::Clean);
+                let conflicts = collect_conflicts(git.as_ref());
+                let blocked = !conflicts.is_empty()
+                    || !matches!(
+                        git.state().map_err(SyncError::from)?,
+                        RepositoryState::Clean
+                    );
                 (conflicts, blocked)
             };
             if !blocked {
@@ -434,11 +440,11 @@ impl SyncEngine {
         {
             let git = self.git_sync.lock().unwrap_or_else(|e| e.into_inner());
 
-            if !git.is_init() {
+            if !git.is_initialized() {
                 return Err(SyncError::NotInitialized);
             }
 
-            if !git.has_remote()? {
+            if !git.has_remote().map_err(SyncError::from)? {
                 return Err(SyncError::NoRemoteConfigured);
             }
         }

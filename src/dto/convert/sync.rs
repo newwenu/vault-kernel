@@ -1,4 +1,4 @@
-use assistant_sync::types::{
+use crate::types::sync::{
     ConflictFile, ConflictPreview, ConflictResolution, EntryPreview, EntryPreviewField,
     HistoryCommit, PendingRemovalEntry, PendingRemovals, Readyness, RemoteStatus,
     RemoteStatusErrorKind, RepositoryState, SyncConfig, SyncResult, UnreadableReason,

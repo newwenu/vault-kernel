@@ -1,5 +1,5 @@
+use crate::types::sync::SyncError;
 use assistant_crypto::vault_crypto::types::MetaKey;
-use assistant_sync::types::SyncError;
 
 use crate::security_db::SecurityDbState;
 use crate::vault_file::IntegrityResult;
