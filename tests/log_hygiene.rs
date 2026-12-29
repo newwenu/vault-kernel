@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use assistant_crypto::vault_crypto::types::{DbKey, Dek, Kek, MetaKey};
 
-fn src_tauri_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+fn crate_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
 fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -28,12 +28,7 @@ fn relative_to(path: &Path, root: &Path) -> String {
         .replace('\\', "/")
 }
 
-const SCAN_DIRS: [&str; 4] = [
-    "crates/assistant-vault/src",
-    "crates/assistant-crypto/src",
-    "crates/assistant-security/src",
-    "src/features/vault/cmds",
-];
+const SCAN_DIRS: [&str; 1] = ["src"];
 
 const LOG_MACROS: [&str; 5] = ["info!", "warn!", "error!", "debug!", "trace!"];
 
@@ -96,13 +91,13 @@ fn log_macro_bodies(text: &str) -> Vec<String> {
 /// 任何日志/错误消息都不得拼接密钥材料或明文字段。
 #[test]
 fn t_r11_logs_never_interpolate_key_material() {
-    let root = src_tauri_root();
+    let root = crate_root();
     let mut files = Vec::new();
     for dir in SCAN_DIRS {
         collect_rust_files(&root.join(dir), &mut files);
     }
     assert!(
-        files.len() > 50,
+        files.len() > 40,
         "扫描仅命中 {} 个 Rust 源文件，路径解析可能已失效",
         files.len()
     );

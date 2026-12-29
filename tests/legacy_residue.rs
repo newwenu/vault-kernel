@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn src_tauri_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+fn crate_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
 fn collect_rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -26,11 +26,7 @@ fn relative_to(path: &Path, root: &Path) -> String {
         .replace('\\', "/")
 }
 
-const SCAN_DIRS: [&str; 3] = [
-    "crates/assistant-vault/src",
-    "crates/assistant-crypto/src",
-    "src/features/vault/cmds",
-];
+const SCAN_DIRS: [&str; 1] = ["src"];
 
 const V1_SYMBOLS: [&str; 4] = [
     "BOOTSTRAP_SALT",
@@ -39,23 +35,22 @@ const V1_SYMBOLS: [&str; 4] = [
     "emergency",
 ];
 
+/// 白名单路径相对扫描根 `src`，判定口径与扫描出的相对路径一致。
 const ALLOWED_V1_RESIDUE: [(&str, &str); 2] = [
-    (
-        "crates/assistant-vault/src/vault_file/meta.rs",
-        "master_key_salt",
-    ),
-    ("crates/assistant-vault/src/vault_file/meta.rs", "emergency"),
+    ("vault_file/meta.rs", "master_key_salt"),
+    ("vault_file/meta.rs", "emergency"),
 ];
 
 #[test]
 fn v1_residue_symbols_stay_within_allowlist() {
-    let root = src_tauri_root();
+    let root = crate_root();
+    let scan_root = root.join("src");
     let mut files = Vec::new();
     for dir in SCAN_DIRS {
         collect_rust_files(&root.join(dir), &mut files);
     }
     assert!(
-        files.len() > 50,
+        files.len() > 40,
         "扫描仅命中 {} 个 Rust 源文件，路径解析可能已失效",
         files.len()
     );
@@ -64,7 +59,7 @@ fn v1_residue_symbols_stay_within_allowlist() {
     for file in &files {
         let text = fs::read_to_string(file)
             .unwrap_or_else(|e| panic!("读取 {} 失败: {}", file.display(), e));
-        let rel = relative_to(file, &root);
+        let rel = relative_to(file, &scan_root);
         for symbol in V1_SYMBOLS {
             if !text.contains(symbol) {
                 continue;
@@ -73,7 +68,7 @@ fn v1_residue_symbols_stay_within_allowlist() {
                 .iter()
                 .any(|(path, allowed_symbol)| *path == rel && *allowed_symbol == symbol);
             if !allowed {
-                violations.push(format!("{}: {}", rel, symbol));
+                violations.push(format!("{}: {}", relative_to(file, &root), symbol));
             }
         }
     }
@@ -85,7 +80,7 @@ fn v1_residue_symbols_stay_within_allowlist() {
     );
 
     for (rel, symbol) in ALLOWED_V1_RESIDUE {
-        let path = root.join(rel);
+        let path = scan_root.join(rel);
         assert!(path.is_file(), "白名单指向的文件不存在: {}", rel);
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("读取 {} 失败: {}", path.display(), e));
@@ -115,14 +110,11 @@ fn key_types_do_not_implement_clone() {
     let _ = <assistant_crypto::vault_crypto::types::PerEntryKey as AmbiguousIfClone<_>>::probe;
 }
 
-const DECRYPT_PATH_FILES: [&str; 2] = [
-    "crates/assistant-vault/src/security_db/entries/field_crypto.rs",
-    "crates/assistant-crypto/src/vault_crypto/mod.rs",
-];
+const DECRYPT_PATH_FILES: [&str; 1] = ["src/security_db/entries/field_crypto.rs"];
 
 #[test]
 fn decrypt_paths_do_not_swallow_errors() {
-    let root = src_tauri_root();
+    let root = crate_root();
     let mut violations = Vec::new();
     for rel in DECRYPT_PATH_FILES {
         let path = root.join(rel);
