@@ -6,6 +6,7 @@ use chrono::{DateTime, TimeZone, Utc};
 
 use assistant_crypto::error::VaultError;
 
+use crate::biometric::BiometricKeyStore;
 use crate::conf::VaultConf;
 use crate::port::biometric::BiometricGate;
 use crate::port::clipboard::Clipboard;
@@ -198,9 +199,13 @@ pub enum GateMode {
 }
 
 /// 假门：按模式返回确定结果，并记住凭据是否已注册，使「未注册就签名」可被断言。
+///
+/// 同时实现 `BiometricKeyStore`（复合面）：前 4 个方法委托到端口 impl，
+/// 密钥存取用内存表——委托方向与生产侧一致（复合 → 端口，S6 规格 §6.3）。
 pub struct FakeGate {
     mode: Mutex<GateMode>,
     credential: Mutex<bool>,
+    keys: Mutex<BTreeMap<String, Vec<u8>>>,
 }
 
 impl FakeGate {
@@ -208,6 +213,7 @@ impl FakeGate {
         Self {
             mode: Mutex::new(mode),
             credential: Mutex::new(false),
+            keys: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -253,6 +259,48 @@ impl BiometricGate for FakeGate {
 
     fn acl_satisfied(&self) -> Result<bool, VaultError> {
         Ok(!matches!(*lock(&self.mode), GateMode::Unavailable))
+    }
+}
+
+/// 复合面：与端口 impl 同址，前 4 个方法委托到端口，密钥存取用内存表。
+///
+/// 只为让装配层能注入 `Arc<dyn BiometricKeyStore>`（S6 规格 §6.3）；密码解锁不走此路径。
+impl BiometricKeyStore for FakeGate {
+    fn is_available(&self) -> Result<bool, VaultError> {
+        <Self as BiometricGate>::is_available(self)
+    }
+
+    fn set_key(&self, key_id: &str, data: &[u8]) -> Result<(), VaultError> {
+        lock(&self.keys).insert(key_id.to_string(), data.to_vec());
+        Ok(())
+    }
+
+    fn get_key(&self, key_id: &str) -> Result<Vec<u8>, VaultError> {
+        lock(&self.keys)
+            .get(key_id)
+            .cloned()
+            .ok_or_else(|| VaultError::NotFound(format!("biometric key {key_id} is missing")))
+    }
+
+    fn delete_key(&self, key_id: &str) -> Result<(), VaultError> {
+        lock(&self.keys).remove(key_id);
+        Ok(())
+    }
+
+    fn has_key(&self, key_id: &str) -> Result<bool, VaultError> {
+        Ok(lock(&self.keys).contains_key(key_id))
+    }
+
+    fn ensure_credential(&self, key_id: &str) -> Result<(), VaultError> {
+        <Self as BiometricGate>::ensure_credential(self, key_id)
+    }
+
+    fn request_signature(&self, key_id: &str) -> Result<Vec<u8>, VaultError> {
+        <Self as BiometricGate>::request_signature(self, key_id)
+    }
+
+    fn acl_satisfied(&self) -> Result<bool, VaultError> {
+        <Self as BiometricGate>::acl_satisfied(self)
     }
 }
 
@@ -372,11 +420,16 @@ impl SshAgent for RecordingAgent {
 }
 
 /// 内存远端：可预置 upstream 与 ahead/behind，也可整体置为失败态。
+///
+/// `conflicts` / `prepare_failure` 是独立的「冲突态」通道：`failure` 会让所有方法
+/// 返回 `Err`，`sync_now` 会走 `Err` 分支而非 `Conflict` 分支，故不复用它（S6 §7 PD7）。
 pub struct InMemoryRemote {
     state: Mutex<RemoteState>,
     pulls: Mutex<usize>,
     pushes: Mutex<usize>,
     failure: Option<SyncTransportError>,
+    conflicts: Vec<ConflictFile>,
+    prepare_failure: Option<SyncTransportError>,
 }
 
 impl InMemoryRemote {
@@ -398,6 +451,23 @@ impl InMemoryRemote {
         })
     }
 
+    /// 冲突态：`prepare` 返回 `Err`、`detect_conflicts` 返回预置列表、
+    /// `abort_state` 返回 `Merge`，使 `sync_now` 走到 `SyncResult::Conflict` 分支。
+    pub fn with_conflicts(conflicts: Vec<ConflictFile>) -> Self {
+        let mut remote = Self::with_state(RemoteState {
+            upstream: Some("origin".to_string()),
+            ahead: Some(0),
+            behind: Some(0),
+            fetched: false,
+        });
+        remote.conflicts = conflicts;
+        remote.prepare_failure = Some(SyncTransportError::GitFailed {
+            code: 1,
+            stderr: "merge conflict".to_string(),
+        });
+        remote
+    }
+
     pub fn failing(error: SyncTransportError) -> Self {
         Self {
             state: Mutex::new(RemoteState {
@@ -409,6 +479,8 @@ impl InMemoryRemote {
             pulls: Mutex::new(0),
             pushes: Mutex::new(0),
             failure: Some(error),
+            conflicts: Vec::new(),
+            prepare_failure: None,
         }
     }
 
@@ -418,7 +490,13 @@ impl InMemoryRemote {
             pulls: Mutex::new(0),
             pushes: Mutex::new(0),
             failure: None,
+            conflicts: Vec::new(),
+            prepare_failure: None,
         }
+    }
+
+    pub fn in_conflict(&self) -> bool {
+        !self.conflicts.is_empty()
     }
 
     pub fn set_ahead_behind(&self, ahead: u32, behind: u32) {
@@ -518,6 +596,9 @@ impl SyncTransport for InMemoryRemote {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
+        if self.in_conflict() {
+            return Ok(RepositoryState::Merge);
+        }
         Ok(RepositoryState::Clean)
     }
 
@@ -587,6 +668,9 @@ impl SyncTransport for InMemoryRemote {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
+        if let Some(error) = &self.prepare_failure {
+            return Err(error.clone());
+        }
         Ok(())
     }
 
@@ -623,7 +707,7 @@ impl SyncTransport for InMemoryRemote {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
-        Ok(Vec::new())
+        Ok(self.conflicts.clone())
     }
 
     fn resolve_conflict_local(&self, _path: &str) -> Result<(), SyncTransportError> {
@@ -658,6 +742,9 @@ impl SyncTransport for InMemoryRemote {
     fn abort_state(&self) -> Result<RepositoryState, SyncTransportError> {
         if let Some(error) = &self.failure {
             return Err(error.clone());
+        }
+        if self.in_conflict() {
+            return Ok(RepositoryState::Merge);
         }
         Ok(RepositoryState::Clean)
     }
