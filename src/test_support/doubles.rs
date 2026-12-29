@@ -201,7 +201,7 @@ pub enum GateMode {
 /// 假门：按模式返回确定结果，并记住凭据是否已注册，使「未注册就签名」可被断言。
 ///
 /// 同时实现 `BiometricKeyStore`（复合面）：前 4 个方法委托到端口 impl，
-/// 密钥存取用内存表——委托方向与生产侧一致（复合 → 端口，S6 规格 §6.3）。
+/// 密钥存取用内存表——委托方向与生产侧一致（复合 → 端口）。
 pub struct FakeGate {
     mode: Mutex<GateMode>,
     credential: Mutex<bool>,
@@ -264,7 +264,7 @@ impl BiometricGate for FakeGate {
 
 /// 复合面：与端口 impl 同址，前 4 个方法委托到端口，密钥存取用内存表。
 ///
-/// 只为让装配层能注入 `Arc<dyn BiometricKeyStore>`（S6 规格 §6.3）；密码解锁不走此路径。
+/// 只为让装配层能注入 `Arc<dyn BiometricKeyStore>`；密码解锁不走此路径。
 impl BiometricKeyStore for FakeGate {
     fn is_available(&self) -> Result<bool, VaultError> {
         <Self as BiometricGate>::is_available(self)
@@ -422,7 +422,7 @@ impl SshAgent for RecordingAgent {
 /// 内存远端：可预置 upstream 与 ahead/behind，也可整体置为失败态。
 ///
 /// `conflicts` / `prepare_failure` 是独立的「冲突态」通道：`failure` 会让所有方法
-/// 返回 `Err`，`sync_now` 会走 `Err` 分支而非 `Conflict` 分支，故不复用它（S6 §7 PD7）。
+/// 返回 `Err`，`sync_now` 会走 `Err` 分支而非 `Conflict` 分支，故不复用它。
 pub struct InMemoryRemote {
     state: Mutex<RemoteState>,
     pulls: Mutex<usize>,

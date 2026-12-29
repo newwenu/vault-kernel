@@ -324,7 +324,7 @@ pub(crate) fn reencrypt_entry_columns(
     Ok(count)
 }
 
-/// `rotate_dek` 第 8 步：对本机 SQLCipher 库执行 `PRAGMA rekey` 切到新 `dbKey`。
+/// `rotate_dek` 第 8 步：对本机 `SQLCipher` 库执行 `PRAGMA rekey` 切到新 `dbKey`。
 ///
 /// 必须在该连接上没有打开事务时调用；成功后同一连接的后续读写继续可用。
 pub(crate) fn rotate_local_db_key(

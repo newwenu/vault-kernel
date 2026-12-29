@@ -1,4 +1,4 @@
-//! 内核直接依赖白名单与清单形状（规格 §6 G2）。
+//! 内核直接依赖白名单与清单形状。
 //!
 //! 只解析本 crate 的 `Cargo.toml` 文本，不调用 cargo——闭包成分由 G1 判，
 //! 这里只判清单形状（`assistant-contract/tests/dependencies.rs` 同写法）。

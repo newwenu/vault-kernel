@@ -131,7 +131,7 @@ name = "ssh_key"
 path = "tests/ssh_key.rs"
 required-features = ["test-support"]
 
-# G8 载体（I133e §6）：只读本 crate `tests/` 的源文件文本，不依赖 `test-support`。
+# G8 载体：只读本 crate `tests/` 的源文件文本，不依赖 `test-support`。
 [[test]]
 name = "kernel_scan"
 path = "tests/kernel_scan.rs"

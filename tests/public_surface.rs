@@ -1,4 +1,4 @@
-// 公开面断言（规格 §9 G6）：公开面 = 四门 ∪ 用例入口 ∪ gated `test_support`。
+// 公开面断言：公开面 = 四门 ∪ 用例入口 ∪ gated `test_support`。
 //
 // 判定走源码文本而非编译期反射：`pub mod` 集合、`api` 目录的定义形态、`pub use` 的源模块
 // 都只能从文本读出来；快照常量 `API_SURFACE` 让「谁新增了一个转出符号」变成显式动作。
@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// 规格 §3 的公开面终态：四门（`port` / `dto` / `types` / `conf` / `storage_section`）
+/// 公开面终态：四门（`port` / `dto` / `types` / `conf` / `storage_section`）
 /// + 第五类 `api` + gated `test_support`。
 const PUBLIC_MODULES: &[&str] = &[
     "api",
@@ -19,7 +19,7 @@ const PUBLIC_MODULES: &[&str] = &[
     "types",
 ];
 
-/// 规格 §3 收窄的非终态模块：降 `pub(crate)`，只能经 `api` 或 `test_support` 触达。
+/// 收窄的非终态模块：降 `pub(crate)`，只能经 `api` 或 `test_support` 触达。
 const CRATE_MODULES: &[&str] = &[
     "audit",
     "biometric",
@@ -235,7 +235,7 @@ fn api_group_files() -> Vec<(String, PathBuf)> {
     groups
 }
 
-/// ① `lib.rs` 的 `pub mod` 集合 = 规格 §3 终态集合；其余 11 模块 `pub(crate)`，`clock` 私有。
+/// ① `lib.rs` 的 `pub mod` 集合 = 终态集合；其余 11 模块 `pub(crate)`，`clock` 私有。
 #[test]
 fn lib_public_modules_match_spec_terminal_set() {
     let lib = read(&crate_root().join("src").join("lib.rs"));
@@ -249,7 +249,7 @@ fn lib_public_modules_match_spec_terminal_set() {
     let expected: BTreeSet<&str> = PUBLIC_MODULES.iter().copied().collect();
     assert_eq!(
         public, expected,
-        "`lib.rs` 的 `pub mod` 集合必须等于规格 §3 终态（四门 + api + gated test_support）"
+        "`lib.rs` 的 `pub mod` 集合必须等于终态（四门 + api + gated test_support）"
     );
 
     let crate_only: BTreeSet<&str> = visibilities
@@ -260,7 +260,7 @@ fn lib_public_modules_match_spec_terminal_set() {
     let expected_crate_only: BTreeSet<&str> = CRATE_MODULES.iter().copied().collect();
     assert_eq!(
         crate_only, expected_crate_only,
-        "非终态模块必须恰好是规格 §3 的 11 个 `pub(crate)` 模块"
+        "非终态模块必须恰好是 11 个 `pub(crate)` 模块"
     );
 
     let private: BTreeSet<&str> = visibilities
