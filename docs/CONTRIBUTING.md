@@ -40,6 +40,11 @@
 
 ## 4 目录内门禁
 
+构建前置：Windows 上 SQLCipher 的 bundled 构建需要 `OPENSSL_DIR`，否则 `libsqlite3-sys` 的
+build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制为 `.cargo/config.toml`
+（已被忽略、不进仓库），填本机的静态三元组安装树根；Linux / macOS 删掉该行即可（系统 OpenSSL
+或 CommonCrypto 已够用）。CI 由 workflow 自行装库并注入同名变量，不依赖这个文件。
+
 单入口 `npm run check`，七段顺序执行，任一段失败即中断：
 
 | 段 | 命令 | 判什么 |
