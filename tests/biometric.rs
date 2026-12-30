@@ -26,7 +26,9 @@ const ALL_KEY_IDS: [&str; 4] = [
 ];
 
 const MOCK_SIGNATURE: &[u8] = b"mock-hello-signature";
+#[cfg(target_os = "windows")]
 const HKDF_SALT: &[u8] = b"assistant-vault-v1";
+#[cfg(target_os = "windows")]
 const HKDF_INFO: &[u8] = b"aes-256-gcm-key";
 
 /// 内存 keystore：支持注入 `delete_key` 失败，模拟真实平台错误语义。
