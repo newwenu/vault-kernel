@@ -5,6 +5,52 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# 内核目录自持 workspace 根（I133g S7a 形态 C）：本 crate 因此是独立 workspace 的
+# 唯一成员，主仓以 `exclude` 把它移出成员表。以下六块均为 `src-tauri/Cargo.toml`
+# 同源副本，漂移由 H5 判红；唯一例外是 `[workspace.package]` 的 `version` 键
+# （取值权归内核，属 S8 版本线分离，不进同源比对）。
+[workspace]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unfulfilled_lint_expectations = "deny"
+
+[workspace.lints.clippy]
+disallowed_types = "deny"
+disallowed_methods = "deny"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
+log = "0.4"
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
+base64 = "0.23"
+data-encoding = "2"
+hex = "0.4"
+argon2 = "0.5"
+hkdf = "0.12"
+crc = "3"
+zeroize = { version = "1", features = ["derive", "alloc"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+hmac = "0.12"
+zxcvbn = { version = "3", default-features = false }
+ssh-key = { version = "0.6", features = ["encryption", "rsa", "ed25519"] }
+rsa = { version = "0.9", features = ["pem"] }
+assistant-config = { path = "../assistant-config" }
+assistant-crypto = { path = "../assistant-crypto" }
+assistant-testkit = { path = "../assistant-testkit" }
+
 [features]
 slow-tests = []
 git-tests = []
@@ -138,3 +184,34 @@ path = "tests/kernel_scan.rs"
 
 [lints]
 workspace = true
+
+# 以下三块为 `src-tauri/Cargo.toml` 的逐字副本（H5 ①a 判红）：不复制则目录内
+# 走 cargo 默认（dev debug=2、依赖 opt-level=0、release 无 lto / 不 strip），
+# `argon2` / `rusqlite` / `zxcvbn` 在 opt-level=0 下会让内核测试耗时与产物形态偏离主仓口径。
+[profile.dev]
+# 工作区 crate 不优化：日常增量编译与集成测试 target 的重编成本主要来自它们。
+# 截屏链路的图像编解码热点全在第三方依赖（image / zune-jpeg / png / xcap），由下方
+# package."*" 单独优化；工作区内只保留 DynamicImage 等非泛型调用，避免重采样与像素拷贝
+# 以泛型单态化落到 opt-level=0 的 codegen 里（见 src/screenshot/capture/mod.rs、crop.rs）。
+opt-level = 0
+# 调试信息降为 1（仅文件/行号，不含变量与类型全量信息）：集成测试 target 各自静态链接
+# 整条依赖图，完整 debug=2 的 PDB 随 target 数增长，且依赖哈希变化后旧产物不回收。
+# 降级后 backtrace 仍可读，PDB 体积显著缩小。
+debug = 1
+
+# 依赖保持 opt-level=1：图像编解码（截屏预览 JPEG、裁剪 PNG）在 opt-level=0 下慢约 6 倍，
+# 实测 2520x1680 抓帧+编码 807ms，opt-level=1 降到 142ms，opt-level=3 为 131ms。
+# 依赖命中缓存后不再随日常改动重编，属于一次性成本；通配不覆盖 workspace 成员。
+# debug=0：依赖不产调试信息。集成测试 target 静态链接整条依赖图，PDB 里绝大部分体积来自依赖，
+# 归零后 PDB 显著缩小；工作区自身仍保留 line tables（[profile.dev] 的 debug=1），
+# 崩溃回溯落在自己代码时文件与行号依然可读。
+[profile.dev.package."*"]
+opt-level = 1
+debug = 0
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,0 +1,20 @@
+# 测试临时目录的两级禁用清单。
+# 类型级：只要模块内出现该类型（含 import 行与无标注的路径表达式）即命中。
+disallowed-types = ["tempfile::TempDir"]
+
+# 函数级：直接绕过统一入口、仍落在平台临时目录或任意指定路径的通道。
+# `Builder::tempfile_in` 不在禁列（R1 说明：文件构造不是目录所有权载体）。
+disallowed-methods = [
+    "tempfile::tempdir",
+    "tempfile::tempdir_in",
+    "std::env::temp_dir",
+    "tempfile::Builder::tempdir",
+    "tempfile::Builder::tempdir_in",
+    # 出网客户端的构造路径：全仓唯一许可点在 assistant-net/src/client.rs。
+    # 1、2 堵「自己造 builder」，3、4 堵「不经 builder 直接出客户端」，5 堵「拿到 builder 自己 build」。
+    "reqwest::Client::builder",
+    "reqwest::ClientBuilder::new",
+    "reqwest::Client::new",
+    "reqwest::get",
+    "reqwest::ClientBuilder::build",
+]
