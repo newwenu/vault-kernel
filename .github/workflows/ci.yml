@@ -28,17 +28,17 @@ jobs:
           fetch-depth: 0
 
       # SQLCipher 的 bundled 构建在 Windows 上要链接 libcrypto，runner 镜像不带
-      # OpenSSL 开发包；装静态三元组（无 dll、无 PATH 依赖），并让 vcpkg crate 能在
-      # 后续构建里探测到（build script 读 `VCPKG_ROOT`）。
+      # OpenSSL 开发包；`libsqlite3-sys` 的 build script 只认 `OPENSSL_DIR`，装静态
+      # 三元组（无 dll、无 PATH 依赖）后按它指过去。
       - name: OpenSSL（Windows 静态库）
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $root = $env:VCPKG_INSTALLATION_ROOT
           if (-not $root) { $root = 'C:\vcpkg' }
-          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
           & "$root\vcpkg.exe" install openssl:x64-windows-static --clean-after-build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_DIR=$root\installed\x64-windows-static" >> $env:GITHUB_ENV
 
       - name: 工具链组件
         run: rustup component add rustfmt clippy
