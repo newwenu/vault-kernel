@@ -1,6 +1,6 @@
 use crate::dto::VaultEntryCreate;
 use crate::types::{VaultEntryExport, VaultEntrySnapshot, VaultError};
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
 use super::SecurityDbState;
 

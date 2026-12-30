@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-pub use assistant_crypto::error::VaultError;
+pub use assistant_vault_crypto::error::VaultError;
 
 pub use crate::shared::*;
 
@@ -73,9 +73,9 @@ pub struct VaultEntryDecrypted {
     pub title: String,
     pub username: Option<String>,
     pub url: Option<String>,
-    pub password: Option<assistant_crypto::vault_crypto::types::VaultPlaintext>,
-    pub notes: Option<assistant_crypto::vault_crypto::types::VaultPlaintext>,
-    pub totp_secret: Option<assistant_crypto::vault_crypto::types::VaultPlaintext>,
+    pub password: Option<assistant_vault_crypto::vault_crypto::types::VaultPlaintext>,
+    pub notes: Option<assistant_vault_crypto::vault_crypto::types::VaultPlaintext>,
+    pub totp_secret: Option<assistant_vault_crypto::vault_crypto::types::VaultPlaintext>,
     pub custom_fields: Vec<DecryptedCustomField>,
     pub tags: Vec<String>,
     pub is_favorite: bool,
@@ -111,7 +111,7 @@ impl fmt::Debug for VaultEntryDecrypted {
 #[derive(Debug)]
 pub struct DecryptedCustomField {
     pub name: String,
-    pub value: assistant_crypto::vault_crypto::types::VaultPlaintext,
+    pub value: assistant_vault_crypto::vault_crypto::types::VaultPlaintext,
     pub is_protected: bool,
 }
 

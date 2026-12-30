@@ -6,7 +6,6 @@ use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::VaultEntryCreate;
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
@@ -15,6 +14,7 @@ use assistant_vault::test_support::reexports::{
 };
 use assistant_vault::types::sync::SyncConfig;
 use assistant_vault::types::{VaultCategory, VaultError as DomainError};
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 
@@ -77,7 +77,7 @@ fn flip_char(key: &str, index: usize) -> String {
 
 #[test]
 fn paper_roundtrip_preserves_dek() {
-    let dek = assistant_crypto::vault_crypto::types::Dek::new([
+    let dek = assistant_vault_crypto::vault_crypto::types::Dek::new([
         0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x10, 0x32, 0x54, 0x76, 0x98, 0xBA, 0xDC,
         0xFE, 0x11, 0x22, 0x33, 0x44,
     ]);

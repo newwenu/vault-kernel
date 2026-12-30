@@ -1,8 +1,8 @@
 mod common;
 
-use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{change_password, PruneReport, SecurityDbState};
+use assistant_vault::test_support::scope::{TestScope, WithDir};
 #[cfg(feature = "slow-tests")]
 use assistant_vault::types::VaultError;
 #[cfg(feature = "slow-tests")]
@@ -174,9 +174,9 @@ fn backup_rejects_relative_or_parentless_db_path() {
 #[cfg(feature = "slow-tests")]
 #[test]
 fn corrupted_ciphertext_reports_entry_corrupted() {
-    use assistant_crypto::vault_crypto::types::CipherAlgorithm;
     use assistant_vault::dto::VaultEntryCreate;
     use assistant_vault::types::VaultCategory;
+    use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 
     let path = temp_db_path();
     let _ = std::fs::remove_file(&path);
@@ -252,7 +252,7 @@ fn change_master_password_purges_old_backups() {
 
 #[test]
 fn cipher_algorithm_from_conf_is_case_insensitive() {
-    use assistant_crypto::vault_crypto::types::CipherAlgorithm;
+    use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 
     assert_eq!(
         SecurityDbState::cipher_algorithm_from_conf("chacha20Poly1305"),

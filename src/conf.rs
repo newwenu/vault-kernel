@@ -1,11 +1,21 @@
-use assistant_config::conf_group::{ConfGroup, LoadPolicy};
+use crate::conf_group::{ConfGroup, LoadPolicy};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+
+/// 组级写路径的失败分类：`update_group` 的返回值由内核自持机制定义，经本门面转出，
+/// 宿主不必依赖机制模块本身。
+pub use crate::conf_group::UpdateError;
 
 /// 上限 24 小时。
 pub const MAX_AUTO_LOCK_MINUTES: u16 = 24 * 60;
 /// 上限 10 分钟。
 pub const MAX_CLIPBOARD_CLEAR_SECONDS: u16 = 600;
+
+/// 内核配置根注入：宿主启动构造点紧随父仓根注入后以同一取值再装一次。
+/// 内核不自算系统目录，也不反向依赖父仓配置机制；两处取值漂移由 canonical 落盘断言兜底。
+pub fn install_conf_roots(data: impl Into<PathBuf>, conf: impl Into<PathBuf>) {
+    crate::paths::install(crate::paths::Roots::new(data, conf));
+}
 
 fn default_true() -> bool {
     true
@@ -144,6 +154,24 @@ impl VaultConf {
         }
         Ok(())
     }
+
+    /// 配置组短名：宿主侧注册 applier 只取这个值，不必引入 `ConfGroup` trait。
+    pub const GROUP: &'static str = <Self as ConfGroup>::GROUP;
+
+    /// 落盘文件名：与 [`ConfGroup::FILE_NAME`] 同一真源，宿主侧直接按它拼路径。
+    pub const FILE_NAME: &'static str = <Self as ConfGroup>::FILE_NAME;
+
+    /// 读-改-校验-写：语义与父仓同名函数一致，内部委托内核自持机制（锁覆盖整个读-改-写）。
+    pub fn update_group<R>(
+        mutate: impl FnOnce(&mut Self) -> Result<(R, bool), String>,
+    ) -> Result<(Self, Self, R), UpdateError> {
+        crate::conf_group::update_group::<Self, R>(mutate)
+    }
+
+    /// 补丁写回：语义与父仓同名函数一致，写回发生在返回之前。
+    pub fn apply_patch(patch: serde_json::Value) -> Result<(Self, Self), String> {
+        crate::conf_group::apply_patch::<Self>(patch)
+    }
 }
 
 impl ConfGroup for VaultConf {
@@ -155,8 +183,8 @@ impl ConfGroup for VaultConf {
     /// 首段必须等于分区首段（`SectionRegistry::register` 校验），故与分区其它落点同目录。
     /// 旧位置 `<config>/vault-config.json` 不迁移：留在盘上即视为未登记余量。
     fn get_conf_dir() -> Result<PathBuf, Box<dyn std::error::Error>> {
-        let data = assistant_config::paths::require()?;
-        Ok(data.data().join(crate::storage_section::SEGMENT))
+        let roots = crate::paths::require()?;
+        Ok(roots.data().join(crate::storage_section::SEGMENT))
     }
 
     /// 历史布局：从同目录 `config.json` 接管 vault 字段；新位置下无此文件，首次启用即用默认值。
@@ -187,7 +215,7 @@ impl ConfGroup for VaultConf {
     }
 }
 
-assistant_config::conf_group_shims!(VaultConf);
+crate::conf_group_shims!(VaultConf);
 
 fn is_absolute_local_path(value: &str) -> bool {
     if value.starts_with('/') || value.starts_with("\\\\") {

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 use log::{debug, info, warn};
 use zeroize::Zeroizing;
 

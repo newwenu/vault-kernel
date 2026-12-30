@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use assistant_testkit::TestScope;
 use assistant_vault::test_support::reexports::{SQLCIPHER_HARDENING_PRAGMAS, SQLCIPHER_PRAGMAS};
+use assistant_vault::test_support::scope::TestScope;
 use rusqlite::Connection;
 
 const KEY: [u8; 32] = [0x42u8; 32];

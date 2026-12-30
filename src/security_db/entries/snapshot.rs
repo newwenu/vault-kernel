@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 
-use assistant_crypto::vault_crypto::derive_entry_key;
-use assistant_crypto::vault_crypto::types::Dek;
+use assistant_vault_crypto::vault_crypto::derive_entry_key;
+use assistant_vault_crypto::vault_crypto::types::Dek;
 
 use crate::security_db::SecurityDbState;
 use crate::types::{VaultCategory, VaultEntrySnapshot, VaultError};

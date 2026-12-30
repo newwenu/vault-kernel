@@ -103,11 +103,12 @@ impl<T: Clone> AmbiguousIfClone<u8> for T {}
 
 #[test]
 fn key_types_do_not_implement_clone() {
-    let _ = <assistant_crypto::vault_crypto::types::Dek as AmbiguousIfClone<_>>::probe;
-    let _ = <assistant_crypto::vault_crypto::types::Kek as AmbiguousIfClone<_>>::probe;
-    let _ = <assistant_crypto::vault_crypto::types::DbKey as AmbiguousIfClone<_>>::probe;
-    let _ = <assistant_crypto::vault_crypto::types::MetaKey as AmbiguousIfClone<_>>::probe;
-    let _ = <assistant_crypto::vault_crypto::types::PerEntryKey as AmbiguousIfClone<_>>::probe;
+    let _ = <assistant_vault_crypto::vault_crypto::types::Dek as AmbiguousIfClone<_>>::probe;
+    let _ = <assistant_vault_crypto::vault_crypto::types::Kek as AmbiguousIfClone<_>>::probe;
+    let _ = <assistant_vault_crypto::vault_crypto::types::DbKey as AmbiguousIfClone<_>>::probe;
+    let _ = <assistant_vault_crypto::vault_crypto::types::MetaKey as AmbiguousIfClone<_>>::probe;
+    let _ =
+        <assistant_vault_crypto::vault_crypto::types::PerEntryKey as AmbiguousIfClone<_>>::probe;
 }
 
 const DECRYPT_PATH_FILES: [&str; 1] = ["src/security_db/entries/field_crypto.rs"];

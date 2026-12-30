@@ -12,8 +12,8 @@ use crate::port::clock::Clock;
 use crate::port::roots::VaultRoots;
 use crate::storage_stats;
 pub use crate::storage_stats::DirStats;
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek, Kek};
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek, Kek};
 
 use super::schema::{open_connection, probe_read};
 use super::{

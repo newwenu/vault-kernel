@@ -2,8 +2,8 @@ use crate::types::sync::{
     ImportReport, ImportSummary, PendingRemovalEntry, PendingRemovals, RepositoryState, SyncError,
     SyncResult, UnreadableReason,
 };
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::derive_meta_key;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::derive_meta_key;
 
 use crate::security_db::SecurityDbState;
 use crate::types::{ImportOutcome, VaultEntryImport};
@@ -203,7 +203,7 @@ impl SyncEngine {
         let remote = self.validate_meta_identity(security_db)?;
 
         self.vault_file.verify_manifest().map_err(|e| match e {
-            assistant_crypto::error::VaultError::VaultManifestMismatch => {
+            assistant_vault_crypto::error::VaultError::VaultManifestMismatch => {
                 SyncError::VaultManifestMismatch
             }
             other => SyncError::Other(other.to_string()),

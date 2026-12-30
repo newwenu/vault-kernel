@@ -9,8 +9,8 @@ use crate::audit::{log_at, AuditEvent};
 use crate::types::VaultError;
 use crate::vault_file::types::{KdfParams, VaultMetaFileV2, VaultSlot};
 use crate::vault_file::VaultFileManager;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek};
-use assistant_crypto::vault_crypto::{
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek};
+use assistant_vault_crypto::vault_crypto::{
     build_slot_aad, derive_entry_key, derive_kek, open_dek, seal_dek,
 };
 

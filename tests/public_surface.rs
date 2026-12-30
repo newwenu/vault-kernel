@@ -20,13 +20,21 @@ const PUBLIC_MODULES: &[&str] = &[
 ];
 
 /// 收窄的非终态模块：降 `pub(crate)`，只能经 `api` 或 `test_support` 触达。
+/// `atomic_write` / `conf_group` / `conf_lock` / `json_config` / `paths` 是配置组机制的
+/// 内核自持副本，机制本身不进公开面（外部只需 crate 根的 `ConfGroup` / `LoadPolicy`
+/// 与 `conf::UpdateError`）。
 const CRATE_MODULES: &[&str] = &[
+    "atomic_write",
     "audit",
     "biometric",
     "clipboard_lease",
+    "conf_group",
+    "conf_lock",
     "conf_store",
+    "json_config",
     "lifecycle",
     "password_strength",
+    "paths",
     "plaintext_export",
     "recovery_key",
     "security_db",
@@ -260,7 +268,7 @@ fn lib_public_modules_match_spec_terminal_set() {
     let expected_crate_only: BTreeSet<&str> = CRATE_MODULES.iter().copied().collect();
     assert_eq!(
         crate_only, expected_crate_only,
-        "非终态模块必须恰好是 11 个 `pub(crate)` 模块"
+        "非终态模块必须恰好是 19 个 `pub(crate)` 模块"
     );
 
     let private: BTreeSet<&str> = visibilities

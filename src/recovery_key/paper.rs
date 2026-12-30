@@ -1,5 +1,5 @@
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::Dek;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::Dek;
 use crc::{Crc, CRC_32_ISCSI};
 use zeroize::Zeroize;
 

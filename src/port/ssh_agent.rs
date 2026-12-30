@@ -1,4 +1,4 @@
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 /// 代理侧看到的密钥条目。与适配器侧的键信息同构，但定义在契约面，
 /// 使内核不必认识宿主 crate 的类型。

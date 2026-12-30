@@ -11,6 +11,7 @@ publish.workspace = true
 # （取值权归内核，属 S8 版本线分离，不进同源比对）。
 [workspace]
 resolver = "2"
+members = ["crates/vault-crypto"]
 
 [workspace.package]
 version = "0.1.0"
@@ -28,6 +29,7 @@ disallowed_methods = "deny"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde_ignored = "0.1"
 ts-rs = { version = "12", features = ["serde-json-impl", "no-serde-warnings"] }
 log = "0.4"
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher"] }
@@ -38,6 +40,10 @@ data-encoding = "2"
 hex = "0.4"
 argon2 = "0.5"
 hkdf = "0.12"
+thiserror = "2"
+chacha20poly1305 = "0.10"
+subtle = "2"
+sha1 = "0.10"
 crc = "3"
 zeroize = { version = "1", features = ["derive", "alloc"] }
 uuid = { version = "1", features = ["v4"] }
@@ -47,20 +53,22 @@ hmac = "0.12"
 zxcvbn = { version = "3", default-features = false }
 ssh-key = { version = "0.6", features = ["encryption", "rsa", "ed25519"] }
 rsa = { version = "0.9", features = ["pem"] }
-assistant-config = { path = "../assistant-config" }
-assistant-crypto = { path = "../assistant-crypto" }
-assistant-testkit = { path = "../assistant-testkit" }
+# 测试临时目录载体（`src/test_support/scope.rs`）的依赖：两处声明——
+# `[dependencies]` 的 optional 条目供 `test-support` 特性（非测试构建亦可见），
+# `[dev-dependencies]` 的条目供 `cfg(test)` 单元测试在不带特性时使用。
+tempfile = "3"
+assistant-vault-crypto = { path = "crates/vault-crypto" }
 
 [features]
 slow-tests = []
 git-tests = []
-test-support = []
+test-support = ["dep:tempfile"]
 
 [dependencies]
-assistant-config = { workspace = true }
-assistant-crypto = { workspace = true }
+assistant-vault-crypto = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde_ignored = { workspace = true }
 log = { workspace = true }
 rusqlite = { workspace = true }
 uuid = { workspace = true }
@@ -80,10 +88,10 @@ zxcvbn = { workspace = true }
 ssh-key = { workspace = true }
 rsa = { workspace = true }
 ts-rs = { workspace = true }
+tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
-assistant-contract = { path = "../assistant-contract" }
-assistant-testkit = { workspace = true }
+tempfile = { workspace = true }
 
 [[test]]
 name = "contract_bindings"

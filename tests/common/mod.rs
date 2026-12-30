@@ -1,12 +1,12 @@
 #![allow(dead_code)]
 
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
     initialize, unlock, SecurityDbState, VaultFileManager,
 };
+use assistant_vault::test_support::scope::{TestScope, WithDir};
 use assistant_vault::types::VaultError;
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use std::path::{Path, PathBuf};
 
 pub const STRONG_PW: &str = "Str0ng#P@ssw0rd!2025";

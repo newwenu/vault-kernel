@@ -1,8 +1,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::MetaKey;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::MetaKey;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use hmac::{Hmac, Mac};

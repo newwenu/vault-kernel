@@ -2,7 +2,7 @@
 //!
 //! 读取失败一律折成 `VaultError::Validation`（端口契约要求调用方不认识配置层错误类型）。
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 use crate::conf::VaultConf;
 use crate::port::conf::ConfStore;

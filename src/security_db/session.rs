@@ -1,7 +1,7 @@
 use std::sync::MutexGuard;
 
-use assistant_crypto::vault_crypto::derive_meta_key;
-use assistant_crypto::vault_crypto::types::{DbKey, Dek, Kek, MetaKey};
+use assistant_vault_crypto::vault_crypto::derive_meta_key;
+use assistant_vault_crypto::vault_crypto::types::{DbKey, Dek, Kek, MetaKey};
 use rusqlite::Connection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

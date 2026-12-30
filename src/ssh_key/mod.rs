@@ -7,7 +7,7 @@ pub(crate) mod validate;
 
 pub use validate::validate_private_key;
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 use log::{info, warn};
 
 use crate::audit::sanitized_fingerprint;

@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection};
 
-use assistant_crypto::vault_crypto::derive_entry_key;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
+use assistant_vault_crypto::vault_crypto::derive_entry_key;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
 use crate::audit::{log_at, AuditEvent};
 use crate::dto::totp::payload_from_input;

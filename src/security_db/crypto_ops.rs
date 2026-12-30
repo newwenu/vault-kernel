@@ -1,9 +1,9 @@
 use rusqlite::params;
 
 use crate::types::{VaultCategory, VaultError};
-use assistant_crypto::vault_crypto::field_aad;
-use assistant_crypto::vault_crypto::types::{SecureString, VaultPlaintext};
-use assistant_crypto::vault_crypto::{decrypt_field, derive_entry_key};
+use assistant_vault_crypto::vault_crypto::field_aad;
+use assistant_vault_crypto::vault_crypto::types::{SecureString, VaultPlaintext};
+use assistant_vault_crypto::vault_crypto::{decrypt_field, derive_entry_key};
 
 use super::entries::field_crypto::{
     decrypt_custom_fields, decrypt_opt, FIELD_NOTES, FIELD_PASSWORD, FIELD_TOTP,

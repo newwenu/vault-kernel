@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::totp::{self, TotpAlgorithm, TotpCode, TotpSpec};
-use assistant_crypto::vault_crypto::types::VaultPlaintext;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::totp::{self, TotpAlgorithm, TotpCode, TotpSpec};
+use assistant_vault_crypto::vault_crypto::types::VaultPlaintext;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

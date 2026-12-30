@@ -2,13 +2,13 @@ mod sync_common;
 
 use std::fs;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, MetaKey};
-use assistant_testkit::TestScope;
 use assistant_vault::test_support::reexports::{
     canonical_meta_bytes, EntryFileV2, KdfParams, ManifestEntry, VaultFileManager, VaultManifest,
     VaultMetaFileV2, VaultSlot,
 };
+use assistant_vault::test_support::scope::TestScope;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, MetaKey};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use sync_common::{dek, entry_snapshot as snapshot, other_dek, vault_manager as manager};

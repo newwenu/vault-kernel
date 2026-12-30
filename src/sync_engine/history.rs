@@ -159,9 +159,9 @@ impl SyncEngine {
                 entry,
                 self.vault_file.cipher_algorithm(),
                 |dek, snapshot| {
-                    vault_file
-                        .export_entry(dek, snapshot)
-                        .map_err(|e| assistant_crypto::error::VaultError::Other(e.to_string()))
+                    vault_file.export_entry(dek, snapshot).map_err(|e| {
+                        assistant_vault_crypto::error::VaultError::Other(e.to_string())
+                    })
                 },
             )
             .map_err(|e| SyncError::Other(e.to_string()))
@@ -190,9 +190,9 @@ impl SyncEngine {
                 entry,
                 self.vault_file.cipher_algorithm(),
                 |dek, snapshot| {
-                    vault_file
-                        .export_entry(dek, snapshot)
-                        .map_err(|e| assistant_crypto::error::VaultError::Other(e.to_string()))
+                    vault_file.export_entry(dek, snapshot).map_err(|e| {
+                        assistant_vault_crypto::error::VaultError::Other(e.to_string())
+                    })
                 },
             )
             .map_err(|e| SyncError::Other(e.to_string()))
@@ -371,9 +371,9 @@ impl SyncEngine {
                 self.vault_file.cipher_algorithm(),
                 commit,
                 |dek, snap| {
-                    vault_file
-                        .export_entry(dek, snap)
-                        .map_err(|e| assistant_crypto::error::VaultError::Other(e.to_string()))?;
+                    vault_file.export_entry(dek, snap).map_err(|e| {
+                        assistant_vault_crypto::error::VaultError::Other(e.to_string())
+                    })?;
                     crate::lifecycle::sync_write_meta(vault_file, dek).map(|_| ())
                 },
             )

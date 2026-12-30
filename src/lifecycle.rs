@@ -4,9 +4,9 @@ use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use rand::Rng;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek, Kek};
-use assistant_crypto::vault_crypto::{
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, DbKey, Dek, Kek};
+use assistant_vault_crypto::vault_crypto::{
     build_slot_aad, derive_db_key, derive_kek, derive_meta_key, seal_dek,
 };
 
@@ -108,7 +108,7 @@ pub fn initialize(
         integrity: String::new(),
     };
 
-    let meta_key = assistant_crypto::vault_crypto::derive_meta_key(&dek);
+    let meta_key = assistant_vault_crypto::vault_crypto::derive_meta_key(&dek);
     repo.write_vault_meta_v2(&mut meta, &meta_key)?;
     let meta_hash = repo.meta_file_hash()?;
 
@@ -160,7 +160,7 @@ pub fn sync_write_meta(repo: &VaultFileManager, dek: &Dek) -> Result<VaultMetaFi
         .map_err(|e| VaultError::Other(e.to_string()))?;
     let mut meta = repo.read_vault_meta_v2()?;
     meta.manifest = repo.compute_manifest(meta.dek_version)?;
-    let meta_key = assistant_crypto::vault_crypto::derive_meta_key(dek);
+    let meta_key = assistant_vault_crypto::vault_crypto::derive_meta_key(dek);
     repo.write_vault_meta_v2(&mut meta, &meta_key)?;
     Ok(meta)
 }
@@ -474,7 +474,7 @@ pub fn derive_session_keys(
         &slot.id,
         meta.dek_version,
     );
-    let dek = assistant_crypto::vault_crypto::open_dek(&kek, &wrapped, &aad)?;
+    let dek = assistant_vault_crypto::vault_crypto::open_dek(&kek, &wrapped, &aad)?;
     let db_key = derive_db_key(&dek, &meta.vault_id);
     Ok((kek, dek, db_key))
 }

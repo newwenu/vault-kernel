@@ -6,3 +6,4 @@
 pub mod doubles;
 pub mod fixtures;
 pub mod reexports;
+pub mod scope;

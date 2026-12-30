@@ -1,11 +1,11 @@
 // DTO 派生 `TS` 但不带 `export`：decl 表由本文件持有，生成物路径从清单取，不硬编码。
 // 生成物沿用 ts-rs 原生口径（`JsonValue` import 行 + 条目间空行），故走 `assemble_documented`。
+// 锚点两级（规格 D31）：父仓注入清单绝对路径，子仓自持注入生成物路径；都无＝自洽模式。
 
-use std::path::Path;
+mod support;
 
-use assistant_contract::generators::decl;
-use assistant_contract::manifest;
-use assistant_contract::render;
+use std::path::{Path, PathBuf};
+
 use assistant_vault::dto::{
     AuditLogEntry, ConflictFileDto, ConflictPreviewDto, ConflictResolutionDto, CustomFieldInput,
     EntryPreviewDto, EntryPreviewFieldDto, ExportResultDto, HibpAuditEntryDto, HistoryCommitDto,
@@ -18,6 +18,10 @@ use assistant_vault::dto::{
     VaultCipherAlgorithmDto, VaultConfDto, VaultEntryCreate, VaultEntryDetail, VaultEntrySummary,
     VaultEntryUpdate, VaultErrorCode, VaultErrorDto,
 };
+use support::contract::decl;
+use support::contract::manifest;
+use support::contract::paths;
+use support::contract::render;
 use ts_rs::{Config, TS};
 
 const ID: &str = "vault";
@@ -109,32 +113,110 @@ fn render_contract() -> Result<String, String> {
     Ok(render::assemble_documented(HEADER, true, &entries))
 }
 
-fn output() -> String {
-    let manifest = manifest::load().expect("清单可加载");
-    manifest::output_of(&manifest, ID).expect("清单含 vault 条目")
+const MANIFEST_ENV: &str = "VAULT_CONTRACT_MANIFEST";
+const OUTPUT_ENV: &str = "VAULT_CONTRACT_OUT";
+
+/// 锚点两级：父仓注入清单绝对路径；子仓自持注入生成物路径；都无＝自洽模式。
+enum Anchor {
+    /// 清单路径 → 仓根 = 清单祖父目录（`MANIFEST_PATH` 恒为 `config/contract-artifacts.json`）。
+    Manifest { repo_root: PathBuf, output: String },
+    /// 生成物路径：绝对路径，或相对 crate 根的路径。
+    Output(PathBuf),
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn absolute(path: &str) -> PathBuf {
+    let path = Path::new(path);
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+    }
+}
+
+fn anchor() -> Option<Anchor> {
+    if let Some(manifest_path) = non_empty_env(MANIFEST_ENV) {
+        let manifest_path = PathBuf::from(manifest_path);
+        assert!(
+            manifest_path.is_absolute(),
+            "{} 必须是绝对路径（父仓注入）",
+            MANIFEST_ENV
+        );
+        assert!(
+            manifest_path.ends_with(manifest::MANIFEST_PATH),
+            "{} 必须指向仓库内的 {}",
+            MANIFEST_ENV,
+            manifest::MANIFEST_PATH
+        );
+        let repo_root = manifest_path
+            .parent()
+            .and_then(Path::parent)
+            .expect("清单路径恒为 <仓根>/config/contract-artifacts.json")
+            .to_path_buf();
+        let parsed = manifest::parse(&paths::read_text(&manifest_path).expect("清单可读"))
+            .expect("清单可解析");
+        let output = manifest::output_of(&parsed, ID).expect("清单含 vault 条目");
+        return Some(Anchor::Manifest { repo_root, output });
+    }
+    non_empty_env(OUTPUT_ENV).map(|path| Anchor::Output(absolute(&path)))
+}
+
+fn compare(expected: &str, actual: &str, target: &Path) {
+    if let Some(mismatch) = render::first_mismatch(expected, actual) {
+        panic!(
+            "生成物与真源不一致: {} 第 {} 行\n  期望: {}\n  实际: {}\n  修复: 用导出用例重写生成物（{} 或 {}）",
+            target.display(),
+            mismatch.line,
+            mismatch.expected,
+            mismatch.actual,
+            MANIFEST_ENV,
+            OUTPUT_ENV
+        );
+    }
 }
 
 #[test]
 #[ignore]
 fn export_vault_contract() {
-    let output = output();
     let content = render_contract().expect("渲染成功");
-    render::write_contract(&output, &content).expect("写盘成功");
+    match anchor() {
+        Some(Anchor::Manifest { repo_root, output }) => {
+            render::write_contract(&repo_root, &output, &content).expect("写盘成功");
+        }
+        Some(Anchor::Output(path)) => paths::write_text(&path, &content).expect("写盘成功"),
+        None => panic!(
+            "导出需要锚点：{}（父仓绝对清单路径）或 {}（生成物路径）",
+            MANIFEST_ENV, OUTPUT_ENV
+        ),
+    }
 }
 
 #[test]
 fn vault_contract_matches_manifest_output() {
-    let output = output();
     let expected = render_contract().expect("渲染成功");
     assert!(
         expected.contains("import type { JsonValue }"),
         "头部必须保留 JsonValue 的 import 行（RecoveryEntryDto 依赖）"
     );
-    let actual = render::read_contract(&output).expect("生成物可读");
-    if let Some(mismatch) = render::first_mismatch(&expected, &actual) {
-        panic!(
-            "生成物与真源不一致: {} 第 {} 行\n  期望: {}\n  实际: {}\n  修复: npm run contract:gen",
-            output, mismatch.line, mismatch.expected, mismatch.actual
-        );
+    match anchor() {
+        Some(Anchor::Manifest { repo_root, output }) => {
+            let target = paths::resolve_in(&repo_root, &output).expect("清单 output 合法");
+            let actual = render::read_contract(&repo_root, &output).expect("生成物可读");
+            compare(&expected, &actual, &target);
+        }
+        Some(Anchor::Output(path)) => {
+            let actual = paths::read_text(&path).expect("生成物可读");
+            compare(&expected, &actual, &path);
+        }
+        None => {
+            let again = render_contract().expect("渲染成功");
+            assert_eq!(expected, again, "同一输入两次渲染必须字节相等");
+        }
     }
 }

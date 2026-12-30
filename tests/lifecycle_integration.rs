@@ -4,9 +4,6 @@ use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::derive_db_key;
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::{VaultEntryCreate, VaultEntryUpdate};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
@@ -15,6 +12,9 @@ use assistant_vault::test_support::reexports::{
     SecurityDbState, VaultFileManager, SQLCIPHER_PRAGMAS,
 };
 use assistant_vault::types::{VaultCategory, VaultEntrySnapshot};
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::derive_db_key;
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::{cleanup, repo_for, temp_db_path, STRONG_PW};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -54,7 +54,7 @@ fn entry_hash(repo: &VaultFileManager, id: &str) -> String {
 
 fn export_with_meta(
     repo: &VaultFileManager,
-    dek: &assistant_crypto::vault_crypto::types::Dek,
+    dek: &assistant_vault_crypto::vault_crypto::types::Dek,
     snapshot: &VaultEntrySnapshot,
 ) -> Result<(), VaultError> {
     repo.export_entry(dek, snapshot)
@@ -242,7 +242,7 @@ fn i2_change_password_swaps_slot_but_keeps_dek_and_db_key() {
     let dek_before = session_dek_bytes(&db);
     let vault_id = repo.read_vault_meta_v2().unwrap().vault_id.clone();
     let db_key_before = derive_db_key(
-        &assistant_crypto::vault_crypto::types::Dek::new(dek_before),
+        &assistant_vault_crypto::vault_crypto::types::Dek::new(dek_before),
         &vault_id,
     );
 
@@ -268,7 +268,7 @@ fn i2_change_password_swaps_slot_but_keeps_dek_and_db_key() {
 
     assert_eq!(session_dek_bytes(&db), dek_before);
     let db_key_after = derive_db_key(
-        &assistant_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db)),
+        &assistant_vault_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db)),
         &vault_id,
     );
     assert_eq!(db_key_after.expose(), db_key_before.expose());
@@ -295,7 +295,7 @@ fn i3_old_dek_still_decrypts_entries_after_password_change() {
     let repo = repo_for(&path);
     initialize(&db, &repo, STRONG_PW).unwrap();
 
-    let dek_before = assistant_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
+    let dek_before = assistant_vault_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
     let original = snapshot("e3e00001", 1);
     repo.export_entry(&dek_before, &original).unwrap();
 
@@ -361,7 +361,7 @@ fn i17_rebuild_local_db_recovers_index_from_entry_files() {
     let repo = repo_for(&path);
     initialize(&db, &repo, STRONG_PW).unwrap();
 
-    let dek = assistant_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
+    let dek = assistant_vault_crypto::vault_crypto::types::Dek::new(session_dek_bytes(&db));
     let vault_id = repo.read_vault_meta_v2().unwrap().vault_id.clone();
     let db_key = derive_db_key(&dek, &vault_id);
 
@@ -657,7 +657,7 @@ fn i14_rotate_dek_reencrypts_entries_and_invalidates_old_paper() {
     let meta_before = repo.read_vault_meta_v2().unwrap();
     let vault_id = meta_before.vault_id.clone();
     let db_key_before = derive_db_key(
-        &assistant_crypto::vault_crypto::types::Dek::new(dek_before),
+        &assistant_vault_crypto::vault_crypto::types::Dek::new(dek_before),
         &vault_id,
     );
     let hash_a_before = entry_hash(&repo, &id_a);

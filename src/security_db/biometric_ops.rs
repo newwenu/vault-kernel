@@ -8,11 +8,11 @@ use zeroize::Zeroize;
 use crate::audit::AuditEvent;
 use crate::biometric::BiometricKeyStore;
 use crate::vault_file::VaultFileManager;
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::{
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::{
     CipherAlgorithm, DbKey, Dek, PerEntryKey, VaultPlaintext,
 };
-use assistant_crypto::vault_crypto::{decrypt_field, encrypt_field};
+use assistant_vault_crypto::vault_crypto::{decrypt_field, encrypt_field};
 
 use super::{open_connection, probe_read, AnchorExpectation, SecurityDbState, VaultSession};
 

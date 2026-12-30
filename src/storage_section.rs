@@ -10,7 +10,7 @@ use crate::storage_stats::{self, DirStats};
 /// 可选分区首段：装配层只保留这一个首段事实（`OPTIONAL_SEGMENTS`），条目细节全在本文件。
 pub(crate) const SEGMENT: &str = "security";
 
-const CONF_FILE: &str = <VaultConf as assistant_config::ConfGroup>::FILE_NAME;
+const CONF_FILE: &str = VaultConf::FILE_NAME;
 
 const KEY_DB: &str = "security/security.db";
 const KEY_BACKUPS: &str = "security/backups";
@@ -406,9 +406,8 @@ impl VaultStorageSection {
 mod tests {
     use super::*;
 
-    use assistant_testkit::{TestScope, WithDir};
-
     use crate::test_support::fixtures::state_fixture;
+    use crate::test_support::scope::{TestScope, WithDir};
 
     fn section() -> WithDir<VaultStorageSection> {
         let scope = TestScope::with_label("vault-section");

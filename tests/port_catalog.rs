@@ -313,8 +313,9 @@ fn kernel_sources_have_no_platform_crate_reference() {
         let text = fs::read_to_string(file)
             .unwrap_or_else(|e| panic!("读取 {} 失败: {}", file.display(), e));
         let rel = relative_to(file, &src);
+        let haystack = strip_std_windows_paths(&text);
         for token in PLATFORM_TOKENS {
-            if text.contains(token) {
+            if haystack.contains(token) {
                 violations.push(format!("{}: {}", rel, token));
             }
         }
@@ -427,3 +428,10 @@ const PLATFORM_TOKENS: [&str; 10] = [
     "dirs-sys",
     "arboard::",
 ];
+
+/// 标准库 `std::os::windows::` 与平台 crate 的 `windows::` 同形：先抹掉前者，
+/// 只留平台 crate 引用。测试支撑面（`test_support/scope.rs`）需要 `MetadataExt`
+/// 判重解析点，那属于 std，不是平台 crate。
+fn strip_std_windows_paths(text: &str) -> String {
+    text.replace("os::windows::", "os::")
+}

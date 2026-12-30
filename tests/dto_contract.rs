@@ -1,4 +1,3 @@
-use assistant_crypto::error::VaultError;
 use assistant_vault::conf::VaultConf;
 use assistant_vault::dto::{
     AuditLogEntry, ConflictFileDto, EntryPreviewDto, HibpAuditEntryDto, LockReasonDto,
@@ -13,6 +12,7 @@ use assistant_vault::types::sync::{
     EntryPreview, EntryPreviewField, Readyness, RemoteStatus, RemoteStatusErrorKind,
     RepositoryState, SyncConfig, SyncError, SyncResult,
 };
+use assistant_vault_crypto::error::VaultError;
 use serde_json::{json, to_value};
 use std::collections::BTreeSet;
 

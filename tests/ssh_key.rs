@@ -10,9 +10,6 @@ mod common;
 
 use std::sync::Mutex;
 
-use assistant_crypto::error::VaultError;
-#[cfg(feature = "slow-tests")]
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 #[cfg(feature = "slow-tests")]
 use assistant_vault::api::ssh::{add_key, fingerprint_of, remove_all_on_lock};
 use assistant_vault::api::ssh::{
@@ -27,6 +24,9 @@ use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{query_log, unlock, SecurityDbState};
 #[cfg(feature = "slow-tests")]
 use assistant_vault::types::VaultCategory;
+use assistant_vault_crypto::error::VaultError;
+#[cfg(feature = "slow-tests")]
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::temp_db_path;
 #[cfg(feature = "slow-tests")]
 use common::{init_vault, repo_for, STRONG_PW};

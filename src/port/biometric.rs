@@ -1,4 +1,4 @@
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 /// 身份校验端口：可用性、凭据注册、签名请求与 ACL 判定。
 ///

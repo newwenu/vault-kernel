@@ -1,9 +1,9 @@
 mod common;
 
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::VaultEntryCreate;
 use assistant_vault::test_support::reexports::{query_log, LockReason, SecurityDbState};
 use assistant_vault::types::{VaultCategory, VaultError};
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::{cleanup, init_vault, temp_db_path, try_initialize_at, unlock_at, STRONG_PW};
 
 fn entry(title: &str) -> VaultEntryCreate {

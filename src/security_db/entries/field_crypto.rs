@@ -1,6 +1,6 @@
-use assistant_crypto::vault_crypto::field_aad;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultPlaintext};
-use assistant_crypto::vault_crypto::{decrypt_field, encrypt_field};
+use assistant_vault_crypto::vault_crypto::field_aad;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultPlaintext};
+use assistant_vault_crypto::vault_crypto::{decrypt_field, encrypt_field};
 
 use crate::types::{CustomFieldInput, VaultError};
 

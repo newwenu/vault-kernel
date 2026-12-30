@@ -140,7 +140,7 @@ fn bad_entry_error(dir: &Path, error: std::io::Error) -> std::io::Error {
 
 #[cfg(test)]
 mod tests {
-    use assistant_testkit::TestScope;
+    use crate::test_support::scope::TestScope;
 
     use super::*;
 

@@ -1,4 +1,4 @@
-use assistant_crypto::vault_crypto::totp::{ParsedOtpAuthSpec, TotpAlgorithm};
+use assistant_vault_crypto::vault_crypto::totp::{ParsedOtpAuthSpec, TotpAlgorithm};
 
 use crate::dto::hibp::HibpAuditEntryDto;
 use crate::dto::lifecycle::LockReasonDto;

@@ -1,4 +1,4 @@
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 use crate::dto::error::{VaultErrorCode, VaultErrorDto};
 use crate::types::sync::SyncError;

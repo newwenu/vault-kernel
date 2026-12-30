@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 
 use crate::clock::SystemClock;
 use crate::port::clock::Clock;

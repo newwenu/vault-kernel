@@ -3,7 +3,7 @@ use std::fmt;
 use log::warn;
 use rusqlite::{params, Connection};
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 pub use crate::dto::audit::AuditLogEntry;
 

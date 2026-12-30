@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use assistant_crypto::vault_crypto::totp::TotpAlgorithm;
+use assistant_vault_crypto::vault_crypto::totp::TotpAlgorithm;
 
 use crate::shared::totp::TotpConfig;
 

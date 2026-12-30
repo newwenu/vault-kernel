@@ -9,7 +9,7 @@ mod write;
 use std::fs;
 
 use crate::types::sync::SyncError;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 use rusqlite::Connection;
 
 use crate::types::{CustomFieldInput, VaultCategory, VaultEntryImport, VaultError};

@@ -1,8 +1,16 @@
 mod common;
 
-use assistant_testkit::TestScope;
 use assistant_vault::conf::{VaultCipherAlgorithm, VaultConf};
+use assistant_vault::test_support::scope::TestScope;
 use common::conf_path;
+
+/// 注入内核根的用例会改同一份进程级全局根，故用互斥串行；guard 活到用例结束。
+fn install_roots(dir: &TestScope) -> std::sync::MutexGuard<'static, ()> {
+    static ROOT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let guard = ROOT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    assistant_vault::conf::install_conf_roots(dir.join("data"), dir.join("config"));
+    guard
+}
 
 #[test]
 fn new_returns_defaults() {
@@ -75,16 +83,83 @@ fn deserialize_rejects_unknown_cipher() {
 #[test]
 fn get_conf_path_uses_vault_config_file() {
     let dir = TestScope::new();
+    let _roots = install_roots(&dir);
     let data = dir.join("data");
-    assistant_config::paths::install(assistant_config::paths::Roots::new(
-        data.clone(),
-        dir.join("config"),
-    ));
     let conf_dir = VaultConf::get_conf_dir().unwrap();
     let path = VaultConf::get_conf_path().unwrap();
     assert_eq!(conf_dir, data.join("security"));
     assert!(path.starts_with(&conf_dir));
     assert!(path.to_string_lossy().ends_with("vault-config.json"));
+}
+
+/// H11 canonical：固定输入（默认值）经内核机制落盘后必须逐字节等于固定文本。
+const CANONICAL_DEFAULT_CONF: &str = r#"{
+  "vault_auto_lock_minutes": 5,
+  "vault_lock_on_screen_lock": true,
+  "vault_clipboard_clear_seconds": 30,
+  "vault_cipher_algorithm": "aes256Gcm",
+  "vault_hibp_auto_audit": true,
+  "vault_sync_remote_url": null,
+  "vault_ssh_auto_add": false,
+  "vault_ssh_use_pageant": true,
+  "vault_ssh_use_openssh_agent": true,
+  "vault_ssh_auth_sock_override": "",
+  "vault_sync_last_at": null,
+  "vault_sync_ssh_hosts": []
+}"#;
+
+#[test]
+fn default_conf_lands_canonical_bytes() {
+    let path = conf_path("vault-config.json");
+    VaultConf::default().save_to(&path).unwrap();
+    let landed = std::fs::read(&path).unwrap();
+    assert_eq!(
+        String::from_utf8(landed).unwrap(),
+        CANONICAL_DEFAULT_CONF,
+        "默认值的落盘字节必须固定：缩进、键序、空值写法都不得漂移"
+    );
+}
+
+#[test]
+fn update_group_and_apply_patch_go_through_kernel_mechanism() {
+    let dir = TestScope::new();
+    let _roots = install_roots(&dir);
+
+    let (prev, next, ()) = VaultConf::update_group(|conf| {
+        assert_eq!(conf.vault_auto_lock_minutes, 5);
+        conf.vault_auto_lock_minutes = 10;
+        Ok(((), true))
+    })
+    .unwrap();
+    assert_eq!(prev.vault_auto_lock_minutes, 5);
+    assert_eq!(next.vault_auto_lock_minutes, 10);
+    assert_eq!(VaultConf::load().unwrap().vault_auto_lock_minutes, 10);
+
+    let (_, merged) =
+        VaultConf::apply_patch(serde_json::json!({ "vault_ssh_auto_add": true })).unwrap();
+    assert!(merged.vault_ssh_auto_add);
+    assert_eq!(merged.vault_auto_lock_minutes, 10);
+    assert!(VaultConf::load().unwrap().vault_ssh_auto_add);
+}
+
+#[test]
+fn update_group_skips_write_when_unchanged() {
+    let dir = TestScope::new();
+    let _roots = install_roots(&dir);
+    let (_, next, ()) = VaultConf::update_group(|_conf| Ok(((), false))).unwrap();
+    assert_eq!(next, VaultConf::default());
+}
+
+#[test]
+fn apply_patch_rejects_unknown_key_with_same_text() {
+    let dir = TestScope::new();
+    let _roots = install_roots(&dir);
+    let err = VaultConf::apply_patch(serde_json::json!({ "nonexistent": 42 })).unwrap_err();
+    assert!(
+        err.contains("unknown config key: nonexistent"),
+        "unexpected error: {}",
+        err
+    );
 }
 
 #[test]

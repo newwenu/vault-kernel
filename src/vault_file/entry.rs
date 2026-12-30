@@ -2,8 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::types::sync::SyncError;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek, VaultPlaintext};
-use assistant_crypto::vault_crypto::{derive_entry_key, entry_file_aad};
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, Dek, VaultPlaintext};
+use assistant_vault_crypto::vault_crypto::{derive_entry_key, entry_file_aad};
 
 use crate::types::{VaultCategory, VaultEntryImport, VaultEntrySnapshot};
 
@@ -61,7 +61,7 @@ impl VaultFileManager {
             snapshot.revision,
             snapshot.dek_version,
         );
-        let encrypted = assistant_crypto::vault_crypto::encrypt_entry_blob(
+        let encrypted = assistant_vault_crypto::vault_crypto::encrypt_entry_blob(
             &entry_key, &plaintext, cipher, &aad,
         )
         .map_err(|e| SyncError::Other(e.to_string()))?;
@@ -136,7 +136,7 @@ impl VaultFileManager {
                     imported.revision,
                     dek_version_new,
                 );
-                let encrypted = assistant_crypto::vault_crypto::encrypt_entry_blob(
+                let encrypted = assistant_vault_crypto::vault_crypto::encrypt_entry_blob(
                     &entry_key,
                     &VaultPlaintext::from(blob_json),
                     cipher,
@@ -315,7 +315,7 @@ pub fn decode_entry_content(dek: &Dek, content: &str) -> Result<ImportedEntry, S
         file.dek_version,
     );
 
-    let plaintext = match assistant_crypto::vault_crypto::decrypt_entry_blob(
+    let plaintext = match assistant_vault_crypto::vault_crypto::decrypt_entry_blob(
         &entry_key,
         &file.encrypted_blob,
         declared,
@@ -324,7 +324,7 @@ pub fn decode_entry_content(dek: &Dek, content: &str) -> Result<ImportedEntry, S
         Ok(plaintext) => plaintext,
         Err(e) => {
             if let Some(actual) = other_cipher(declared) {
-                if assistant_crypto::vault_crypto::decrypt_entry_blob(
+                if assistant_vault_crypto::vault_crypto::decrypt_entry_blob(
                     &entry_key,
                     &file.encrypted_blob,
                     actual,

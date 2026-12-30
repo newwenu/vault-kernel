@@ -2,8 +2,8 @@ use std::path::Path;
 
 use rusqlite::Connection;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::DbKey;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::DbKey;
 
 use super::{SQLCIPHER_HARDENING_PRAGMAS, SQLCIPHER_PRAGMAS};
 

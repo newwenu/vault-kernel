@@ -1,4 +1,4 @@
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 /// 密钥存取端口：只承载「按 id 存 / 取 / 删 / 判存在」与「非保护写入」，
 /// 不含可用性判断与身份校验（那两件在 `BiometricGate`）。

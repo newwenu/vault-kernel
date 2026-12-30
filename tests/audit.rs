@@ -3,8 +3,6 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::VaultEntryCreate;
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
@@ -13,6 +11,8 @@ use assistant_vault::test_support::reexports::{
     SecurityDbState, VaultFileManager, ALL_EVENTS,
 };
 use assistant_vault::types::VaultCategory;
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::{cleanup, initialize_at, repo_for, temp_db_path, STRONG_PW};
 use sha2::{Digest, Sha256};
 

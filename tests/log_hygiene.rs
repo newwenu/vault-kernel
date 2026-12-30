@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use assistant_crypto::vault_crypto::types::{DbKey, Dek, Kek, MetaKey};
+use assistant_vault_crypto::vault_crypto::types::{DbKey, Dek, Kek, MetaKey};
 
 fn crate_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()

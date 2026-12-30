@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 const BACKUPS_DIR: &str = "backups";
 const AUDIT_DIR: &str = "audit";

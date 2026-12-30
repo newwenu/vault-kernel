@@ -1,4 +1,4 @@
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 pub trait BiometricKeyStore: Send + Sync {
     fn is_available(&self) -> Result<bool, VaultError>;

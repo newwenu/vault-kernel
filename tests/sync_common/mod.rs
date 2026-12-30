@@ -3,14 +3,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
-use assistant_testkit::{TestScope, WithDir};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
     initialize, sync_write_meta, unlock, SecurityDbState, SyncEngine, VaultFileManager,
 };
+use assistant_vault::test_support::scope::{TestScope, WithDir};
 use assistant_vault::types::sync::SyncConfig;
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultEntrySnapshot};
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, Dek};
 
 pub const PASSWORD: &str = "Str0ng#P@ssw0rd!2025";
 pub const OTHER_PASSWORD: &str = "An0ther#P@ssw0rd!2026";

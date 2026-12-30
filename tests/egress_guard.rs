@@ -3,11 +3,11 @@ mod sync_common;
 
 use std::path::Path;
 
-use assistant_testkit::TestScope;
 use assistant_vault::test_support::reexports::{
     mask_entry_preview, validate_export_target, verify_export_token, write_private_file,
     BlobCustomField, EntryBlobV2, TotpBlob, EXPORT_CONFIRM_TOKEN,
 };
+use assistant_vault::test_support::scope::TestScope;
 use assistant_vault::types::VaultError;
 
 fn tmp_files_in(dir: &Path) -> usize {
@@ -175,18 +175,25 @@ fn conflict_preview_masks_notes_and_secrets() {
     assert_eq!(preview.custom_fields[1].value, "public");
 }
 
-#[cfg(feature = "git-tests")]
+/// 导入落盘 + `finalize` 走通：内核 `SyncEngine` 只持有注入的 `SyncTransport`，
+/// 真实 git 后端已迁 `assistant-sync/tests`，故本用例用带上游的内存替身，
+/// 断言条目文件写出与提交路径（`finalize`）返回成功，不做 git 索引断言。
 #[test]
-fn import_writes_entry_files_and_commits_them() {
-    use std::process::Command;
+fn import_writes_entry_files_and_finalizes() {
+    use assistant_vault::test_support::doubles::InMemoryRemote;
+    use assistant_vault::test_support::reexports::SyncEngine;
+    use assistant_vault::types::sync::SyncConfig;
+    use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 
-    use assistant_crypto::vault_crypto::types::CipherAlgorithm;
-
-    sync_common::git_env();
     let dir = TestScope::new();
     let db_path = sync_common::temp_db_path();
     let db = sync_common::open_db(&db_path);
-    let engine = sync_common::engine(&dir);
+    let engine = SyncEngine::new(
+        dir.join("vault"),
+        SyncConfig::default(),
+        Box::new(|| CipherAlgorithm::Aes256Gcm),
+        Box::new(InMemoryRemote::with_upstream("origin")),
+    );
     sync_common::seed_meta(&engine, &db);
     engine.init(&db).unwrap();
 
@@ -214,33 +221,6 @@ fn import_writes_entry_files_and_commits_them() {
         let path = vault_dir.join(format!("entries/{id}.enc"));
         assert!(path.exists(), "导入后必须存在仓库条目文件: {id}");
     }
-
-    let tracked = Command::new("git")
-        .arg("-C")
-        .arg(&vault_dir)
-        .args(["ls-files", "entries"])
-        .output()
-        .unwrap();
-    assert!(tracked.status.success());
-    let tracked_files = String::from_utf8_lossy(&tracked.stdout);
-    for id in exported.borrow().iter() {
-        assert!(
-            tracked_files.contains(&format!("entries/{id}.enc")),
-            "条目文件必须已提交到 git: {id}"
-        );
-    }
-
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(&vault_dir)
-        .args(["status", "--porcelain"])
-        .output()
-        .unwrap();
-    assert!(status.status.success());
-    assert!(
-        String::from_utf8_lossy(&status.stdout).trim().is_empty(),
-        "导入提交后工作区必须干净"
-    );
 
     sync_common::cleanup(&db_path);
 }

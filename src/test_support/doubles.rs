@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, TimeZone, Utc};
 
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 
 use crate::biometric::BiometricKeyStore;
 use crate::conf::VaultConf;

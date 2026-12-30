@@ -3,7 +3,7 @@
 //! 只改 `use` 行与可见性，错误文案逐字不动。
 
 use crate::ssh_key::SshKeyMeta;
-use assistant_crypto::error::VaultError;
+use assistant_vault_crypto::error::VaultError;
 use log::debug;
 use rsa::pkcs1::DecodeRsaPrivateKey;
 use rsa::pkcs8::DecodePrivateKey;

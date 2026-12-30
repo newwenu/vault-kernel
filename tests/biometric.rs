@@ -3,14 +3,14 @@ mod common;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use assistant_crypto::error::VaultError;
-use assistant_crypto::vault_crypto::encrypt_field;
-use assistant_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultPlaintext};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{
     initialize, query_log, reset_repository, rotate_dek, BiometricKeyStore, SecurityDbState,
     VaultFileManager,
 };
+use assistant_vault_crypto::error::VaultError;
+use assistant_vault_crypto::vault_crypto::encrypt_field;
+use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, PerEntryKey, VaultPlaintext};
 use common::{cleanup, repo_for, temp_db_path, TempPath, STRONG_PW};
 use sha2::{Digest, Sha256};
 

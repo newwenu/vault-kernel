@@ -2,11 +2,11 @@
 
 mod common;
 
-use assistant_crypto::vault_crypto::types::CipherAlgorithm;
 use assistant_vault::dto::{VaultEntryCreate, VaultEntryUpdate};
 use assistant_vault::test_support::fixtures::state_fixture;
 use assistant_vault::test_support::reexports::{change_password, TotpConfig};
 use assistant_vault::types::{CustomFieldInput, VaultCategory, VaultError};
+use assistant_vault_crypto::vault_crypto::types::CipherAlgorithm;
 use common::{
     cleanup, init_vault, repo_for, temp_db_path, try_initialize_at, unlock_at, STRONG_PW,
 };
