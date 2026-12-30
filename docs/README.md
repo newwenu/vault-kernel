@@ -55,3 +55,5 @@
 
 单入口 `npm run check` 依次跑七段：`cargo fmt --check` → `cargo clippy --all-targets --all-features -- -D warnings`
 → `cargo test --all-features` → 契约自洽 → 变更记录 → 文档边界 → 依赖自洽。
+逐段汇报、末尾汇总，一次运行照亮全部失败段。CI 里编译类三段已分步跑过，最后一步用
+`npm run check:gate` 只跑不重复编译的四段。

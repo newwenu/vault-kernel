@@ -52,5 +52,7 @@ jobs:
       - name: 测试
         run: cargo test --all-features
 
+      # 编译类三段已在上面的独立步骤里跑过；这里只跑不重复编译的四段
+      # （契约自洽 / 变更记录 / 文档边界 / 依赖自洽），避免同一判据跑两遍。
       - name: 目录内门禁
-        run: npm run check
+        run: npm run check:gate
