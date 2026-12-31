@@ -53,6 +53,8 @@ pub(super) fn parse_entry_id(path: &str) -> Option<String> {
     path.trim()
         .strip_prefix("entries/")
         .and_then(|rest| rest.strip_suffix(".enc"))
+        // 与 `entry_file_path` 同一白名单：`entries/a/b.enc` 这类嵌套路径不是合法条目。
+        .filter(|id| crate::vault_file::is_safe_entry_id(id))
         .map(|id| id.to_string())
 }
 

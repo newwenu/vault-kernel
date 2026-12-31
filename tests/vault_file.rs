@@ -50,7 +50,7 @@ fn entry_file_keeps_only_id_category_revision_in_plaintext() {
     let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
 
-    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     let file: EntryFileV2 = serde_json::from_str(&raw).unwrap();
 
     assert_eq!(file.id, "a1b2c3d4");
@@ -94,10 +94,10 @@ fn export_entry_skips_rewrite_when_revision_unchanged() {
     let snap = snapshot("a1b2c3d4");
 
     mgr.export_entry(&key, &snap).unwrap();
-    let first = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let first = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
 
     mgr.export_entry(&key, &snap).unwrap();
-    let second = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let second = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     assert_eq!(first, second);
 }
 
@@ -107,14 +107,14 @@ fn export_entry_rewrites_when_revision_changes() {
     let key = dek();
 
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
-    let first = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let first = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
 
     let mut updated = snapshot("a1b2c3d4");
     updated.revision = 4;
     updated.title = "GitHub (renamed)".to_string();
     mgr.export_entry(&key, &updated).unwrap();
 
-    let second = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let second = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     assert_ne!(first, second);
     assert_eq!(mgr.import_entry(&key, "a1b2c3d4").unwrap().revision, 4);
 }
@@ -138,7 +138,7 @@ fn decode_entry_file_rejects_corrupted_blob() {
     let key = dek();
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
-    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     let mut file: EntryFileV2 = serde_json::from_str(&raw).unwrap();
     file.encrypted_blob = B64.encode([0u8; 8]);
     let tampered = serde_json::to_string(&file).unwrap();
@@ -153,7 +153,7 @@ fn decode_entry_file_rejects_negative_revision() {
     let key = dek();
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
-    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     let mut file: EntryFileV2 = serde_json::from_str(&raw).unwrap();
     file.revision = -1;
     let tampered = serde_json::to_string(&file).unwrap();
@@ -177,11 +177,11 @@ fn t_c7_algorithm_switch_keeps_old_entries_readable() {
     assert_eq!(imported.blob.title, "GitHub");
 
     new_mgr.export_entry(&key, &snapshot("e5f6a7b8")).unwrap();
-    let raw = fs::read_to_string(new_mgr.entry_file_path("e5f6a7b8")).unwrap();
+    let raw = fs::read_to_string(new_mgr.entry_file_path("e5f6a7b8").unwrap()).unwrap();
     let file: EntryFileV2 = serde_json::from_str(&raw).unwrap();
     assert_eq!(file.cipher, "chacha20Poly1305");
 
-    let old_raw = fs::read_to_string(new_mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let old_raw = fs::read_to_string(new_mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     let old_file: EntryFileV2 = serde_json::from_str(&old_raw).unwrap();
     assert_eq!(old_file.cipher, "aes256Gcm");
 }
@@ -213,7 +213,7 @@ fn t_c9_entry_file_version_one_is_rejected() {
     let mgr = manager();
     fs::create_dir_all(mgr.entries_dir()).unwrap();
     fs::write(
-        mgr.entry_file_path("a1b2c3d4"),
+        mgr.entry_file_path("a1b2c3d4").unwrap(),
         br#"{"version":1,"id":"a1b2c3d4","category":"login","revision":1}"#,
     )
     .unwrap();
@@ -234,7 +234,7 @@ fn t_c9_entry_file_missing_version_is_rejected() {
     let mgr = manager();
     fs::create_dir_all(mgr.entries_dir()).unwrap();
     fs::write(
-        mgr.entry_file_path("a1b2c3d4"),
+        mgr.entry_file_path("a1b2c3d4").unwrap(),
         br#"{"id":"a1b2c3d4","category":"login","revision":1}"#,
     )
     .unwrap();
@@ -255,12 +255,74 @@ fn export_entry_writes_under_entries_dir() {
     let mgr = manager();
     mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
 
-    let path = mgr.entry_file_path("a1b2c3d4");
+    let path = mgr.entry_file_path("a1b2c3d4").unwrap();
     assert!(
         path.ends_with(std::path::Path::new("entries").join("a1b2c3d4.enc")),
         "条目文件必须落在 entries/*.enc: {}",
         path.display()
     );
+}
+
+#[test]
+fn entry_file_path_rejects_unsafe_entry_id() {
+    let mgr = manager();
+
+    for id in ["", ".", "..", "../evil", "a/b", "a\\b", "a\u{0}b", "中文"] {
+        let result = mgr.entry_file_path(id);
+        assert!(
+            matches!(
+                result,
+                Err(assistant_vault::types::sync::SyncError::EntryCorrupted(_))
+            ),
+            "id {id:?} 必须被拒绝，实际 {:?}",
+            result
+        );
+    }
+    assert!(mgr.entry_file_path("a1b2c3d4").is_ok());
+}
+
+#[test]
+fn decode_entry_file_rejects_unsafe_id_instead_of_panicking() {
+    let mgr = manager();
+    let key = dek();
+    mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
+
+    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
+    let original: EntryFileV2 = serde_json::from_str(&raw).unwrap();
+
+    for id in ["", "../evil", "a/b", "a\u{0}b", "中文"] {
+        let mut file = original.clone();
+        file.id = id.to_string();
+        let tampered = serde_json::to_string(&file).unwrap();
+        let result = mgr.decode_entry_file(&key, &tampered);
+        assert!(
+            matches!(
+                result,
+                Err(assistant_vault::types::sync::SyncError::EntryCorrupted(_))
+            ),
+            "id {id:?} 必须以 EntryCorrupted 返回，实际 {:?}",
+            result.err()
+        );
+    }
+}
+
+#[test]
+fn check_repository_layout_self_heals_stale_temp_files() {
+    let mgr = manager();
+    mgr.export_entry(&dek(), &snapshot("a1b2c3d4")).unwrap();
+
+    let root_tmp = mgr.vault_dir().join(".vault-meta.tmp");
+    let entry_tmp = mgr.entries_dir().join("a1b2c3d4.tmp");
+    fs::write(&root_tmp, b"stale").unwrap();
+    fs::write(&entry_tmp, b"stale").unwrap();
+
+    assert!(
+        mgr.check_repository_layout().is_ok(),
+        "残留暂存文件必须自愈，不得让布局校验长期判红"
+    );
+    assert!(!root_tmp.exists());
+    assert!(!entry_tmp.exists());
+    assert!(mgr.entries_dir().join("a1b2c3d4.enc").exists());
 }
 
 #[test]
@@ -274,7 +336,7 @@ fn export_entry_uses_configured_cipher_algorithm() {
 
     mgr.export_entry(&key, &snapshot("a1b2c3d4")).unwrap();
 
-    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4")).unwrap();
+    let raw = fs::read_to_string(mgr.entry_file_path("a1b2c3d4").unwrap()).unwrap();
     let file: EntryFileV2 = serde_json::from_str(&raw).unwrap();
     assert_eq!(file.cipher, "chacha20Poly1305");
     assert!(!B64.decode(&file.encrypted_blob).unwrap().is_empty());
@@ -316,6 +378,26 @@ fn meta_v2() -> VaultMetaFileV2 {
 fn write_raw_meta(mgr: &VaultFileManager, value: &serde_json::Value) {
     fs::create_dir_all(mgr.vault_dir()).unwrap();
     fs::write(mgr.meta_path(), serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+#[test]
+fn read_vault_meta_v2_rejects_unsafe_manifest_entry_id() {
+    let mgr = manager();
+    let mut value = serde_json::to_value(meta_v2()).unwrap();
+    value["manifest"] = serde_json::json!({
+        "count": 1,
+        "entries": [{
+            "id": "../evil",
+            "sha256": B64.encode([0u8; 32]),
+            "dekVersion": 1,
+        }],
+    });
+    write_raw_meta(&mgr, &value);
+
+    assert!(matches!(
+        mgr.read_vault_meta_v2(),
+        Err(VaultError::VaultCorrupted(_))
+    ));
 }
 
 #[test]

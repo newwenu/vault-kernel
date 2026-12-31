@@ -48,7 +48,7 @@ fn snapshot(id: &str, dek_version: u32) -> VaultEntrySnapshot {
 fn entry_hash(repo: &VaultFileManager, id: &str) -> String {
     use base64::engine::general_purpose::STANDARD as B64;
     use base64::Engine as _;
-    let bytes = fs::read(repo.entry_file_path(id)).unwrap();
+    let bytes = fs::read(repo.entry_file_path(id).unwrap()).unwrap();
     B64.encode(Sha256::digest(&bytes))
 }
 

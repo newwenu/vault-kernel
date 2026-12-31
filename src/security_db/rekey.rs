@@ -98,7 +98,7 @@ impl SecurityDbState {
         let meta_path = repo.meta_path();
 
         let (committed_meta, meta_hash) = self.with_session_mut(|session| {
-            if dek.expose() != session.dek.expose() {
+            if !dek.ct_eq(&session.dek) {
                 return Err(VaultError::VaultCorrupted(
                     "password slot dek does not match session dek".to_string(),
                 ));

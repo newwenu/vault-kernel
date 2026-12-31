@@ -81,10 +81,16 @@ impl VaultFileManager {
             for entry in fs::read_dir(&dir)? {
                 let entry = entry?;
                 let name = entry.file_name().to_string_lossy().to_string();
-                if name.ends_with(TEMP_SUFFIX) {
-                    fs::remove_file(entry.path())?;
-                    removed += 1;
+                if !name.ends_with(TEMP_SUFFIX) {
+                    continue;
                 }
+                // 只删常规文件与符号链接：`x.tmp` 若是目录，删它要么失败要么连带删除内容。
+                let file_type = entry.file_type()?;
+                if !file_type.is_file() && !file_type.is_symlink() {
+                    continue;
+                }
+                fs::remove_file(entry.path())?;
+                removed += 1;
             }
         }
         Ok(removed)
@@ -94,6 +100,10 @@ impl VaultFileManager {
         if !self.vault_dir.exists() {
             return Ok(());
         }
+
+        // 白名单布局容不下 `.tmp`：崩溃或 rename 失败留下的暂存文件会让此后每次校验都判红，
+        // 且错误信息指向「仓库含禁用文件」而非真实原因。进入校验前先自愈，坏状态自动消失。
+        self.clean_temp_files()?;
 
         for entry in fs::read_dir(&self.vault_dir)? {
             let entry = entry?;
@@ -126,14 +136,35 @@ impl VaultFileManager {
         Ok(())
     }
 
-    pub fn entry_file_path(&self, entry_id: &str) -> PathBuf {
-        self.entries_dir().join(format!("{}.enc", entry_id))
+    /// 条目 id 的唯一咽喉点：所有 `.enc` 的读写删都经此拼路径，故校验也在这里收口。
+    ///
+    /// 非法 id 一律返回错误而不是拼出路径——`id` 可能来自远端条目文件内容，若放任
+    /// `../../x` 拼进去，写盘会落到仓库目录之外，读盘会读出别的条目。
+    pub fn entry_file_path(&self, entry_id: &str) -> Result<PathBuf, SyncError> {
+        if !is_safe_entry_id(entry_id) {
+            return Err(SyncError::EntryCorrupted(format!(
+                "unsafe entry id: {entry_id:?}"
+            )));
+        }
+        Ok(self.entries_dir().join(format!("{entry_id}.enc")))
     }
 }
 
+/// 条目 id 白名单：非空、非 `.`/`..`、纯 ASCII 可打印（不含 NUL 与控制字符）、不含路径分隔符。
+///
+/// 与密码学 AAD 的断言口径一致（`entry_file_aad` 要求 id 为 ASCII 且不含 NUL），
+/// 因此先于 AAD 构造校验即可避免用畸形输入触发断言。
+pub fn is_safe_entry_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains("..")
+        && id.bytes().all(|b| b.is_ascii() && !b.is_ascii_control())
+}
+
 fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), SyncError> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
-    fs::rename(&tmp, path)?;
-    Ok(())
+    // 复用机制层的统一落盘实现：暂存、文件同步、rename、父目录同步，失败清理暂存。
+    crate::atomic_write::durable_write(path, contents)
+        .map_err(|error| SyncError::Io(error.to_string()))
 }

@@ -110,7 +110,12 @@ impl SecurityDbState {
                 counter.0 += 1;
                 counter.1 = now;
                 if pending.biometric_failures.len() > PENDING_BIOMETRIC_LIMIT {
-                    let oldest = pending.biometric_failures.keys().next().cloned();
+                    // 淘汰时间戳最早的一条，而不是 `keys().next()` 取到的任意键。
+                    let oldest = pending
+                        .biometric_failures
+                        .iter()
+                        .min_by_key(|(_, (_, at))| *at)
+                        .map(|(reason, _)| reason.clone());
                     if let Some(oldest) = oldest {
                         pending.biometric_failures.remove(&oldest);
                     }
@@ -141,7 +146,8 @@ impl SecurityDbState {
             }
         }
         let dropped = pending.ssh_dropped + pending.one_shot_dropped;
-        log::warn!(
+        // 锁定态下每次记录都会走到这里，高频事件（如失败的解锁尝试）下 `warn` 会淹没日志。
+        log::debug!(
             "Audit event '{}' recorded while locked (pending dropped so far: {})",
             event,
             dropped
@@ -541,16 +547,19 @@ impl SecurityDbState {
             ));
         }
 
-        conn.execute_batch(&format!(
-            "VACUUM INTO '{}'",
-            backup_path.to_str().ok_or_else(|| {
+        // `VACUUM INTO` 不接受绑定参数，路径只能内联；单引号必须转义，否则含 `'` 的
+        // 路径（如用户名带撇号）会直接变成语法错误。
+        let backup_sql_path = backup_path
+            .to_str()
+            .ok_or_else(|| {
                 VaultError::Io(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     "Invalid backup path",
                 ))
             })?
-        ))
-        .map_err(|e| VaultError::Database(e.to_string()))?;
+            .replace('\'', "''");
+        conn.execute_batch(&format!("VACUUM INTO '{}'", backup_sql_path))
+            .map_err(|e| VaultError::Database(e.to_string()))?;
 
         Self::prune_backups(&backup_dir, MAX_BACKUPS)?;
 

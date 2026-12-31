@@ -58,7 +58,9 @@ impl VaultFileManager {
             .map_err(|e| VaultError::Io(std::io::Error::other(e.to_string())))?;
         let mut entries = Vec::with_capacity(ids.len());
         for id in ids {
-            let path = self.entry_file_path(&id);
+            let path = self
+                .entry_file_path(&id)
+                .map_err(|e| VaultError::Io(std::io::Error::other(e.to_string())))?;
             let bytes = fs::read(&path)?;
             entries.push(ManifestEntry {
                 id,
@@ -235,6 +237,17 @@ fn validate_meta_v2(meta: &VaultMetaFileV2) -> Result<(), VaultError> {
     }
     if meta.manifest.count as usize != meta.manifest.entries.len() {
         return Err(corrupt("manifest count mismatch".to_string()));
+    }
+    if let Some(entry) = meta
+        .manifest
+        .entries
+        .iter()
+        .find(|entry| !super::is_safe_entry_id(&entry.id))
+    {
+        return Err(corrupt(format!(
+            "invalid manifest entry id: {:?}",
+            entry.id
+        )));
     }
     if meta
         .manifest

@@ -16,7 +16,7 @@ impl VaultFileManager {
     pub fn export_entry(&self, dek: &Dek, snapshot: &VaultEntrySnapshot) -> Result<(), SyncError> {
         self.ensure_structure()?;
 
-        let path = self.entry_file_path(&snapshot.id);
+        let path = self.entry_file_path(&snapshot.id)?;
         if let Some(existing) = read_entry_file(&path) {
             if existing.revision == snapshot.revision
                 && existing.dek_version == snapshot.dek_version
@@ -82,7 +82,7 @@ impl VaultFileManager {
     }
 
     pub fn import_entry(&self, dek: &Dek, entry_id: &str) -> Result<ImportedEntry, SyncError> {
-        let path = self.entry_file_path(entry_id);
+        let path = self.entry_file_path(entry_id)?;
         if !path.exists() {
             return Err(SyncError::Other(format!(
                 "Entry file not found: {}",
@@ -123,7 +123,7 @@ impl VaultFileManager {
         let staged = (|| -> Result<Vec<(PathBuf, PathBuf)>, SyncError> {
             let mut staged = Vec::with_capacity(ids.len());
             for id in &ids {
-                let final_path = self.entry_file_path(id);
+                let final_path = self.entry_file_path(id)?;
                 let content = fs::read_to_string(&final_path)?;
                 let imported = decode_entry_content(dek_old, &content)?;
 
@@ -215,7 +215,7 @@ impl VaultFileManager {
     }
 
     pub fn remove_entry_file(&self, entry_id: &str) -> Result<(), SyncError> {
-        let path = self.entry_file_path(entry_id);
+        let path = self.entry_file_path(entry_id)?;
         if path.exists() {
             fs::remove_file(&path)?;
         }
@@ -284,6 +284,15 @@ pub fn decode_entry_content(dek: &Dek, content: &str) -> Result<ImportedEntry, S
 
     let file: EntryFileV2 = serde_json::from_value(value)
         .map_err(|e| SyncError::EntryCorrupted(format!("invalid entry file: {}", e)))?;
+
+    // id 来自未经认证的文件内容，必须先于 AAD 构造校验：`entry_file_aad` 对 id 有 ASCII / 非 NUL
+    // 断言，畸形 id 会 panic 而不是返回错误；越界 id 还会让后续拼路径落到仓库之外。
+    if !super::is_safe_entry_id(&file.id) {
+        return Err(SyncError::EntryCorrupted(format!(
+            "unsafe entry id in entry file: {:?}",
+            file.id
+        )));
+    }
 
     if file.revision < 0 {
         return Err(SyncError::EntryCorrupted(format!(

@@ -246,7 +246,7 @@ fn tampered_entry_file_reports_manifest_mismatch() {
     let exported = export_recovery_key(&db, &repo, STRONG_PW).unwrap();
     db.lock().unwrap();
 
-    let entry_path = repo.entry_file_path(&id);
+    let entry_path = repo.entry_file_path(&id).unwrap();
     let mut content = fs::read_to_string(&entry_path).unwrap();
     content.push('\n');
     fs::write(&entry_path, content).unwrap();

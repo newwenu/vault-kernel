@@ -67,7 +67,7 @@ impl SyncEngine {
                 self.export_entry_from_db(security_db, &entry_id)?;
             }
             (ConflictResolution::UseRemote, Some(content)) => {
-                self.import_remote_entry(security_db, &content)?;
+                self.import_remote_entry(security_db, &entry_id, &content)?;
             }
             (ConflictResolution::MergeBoth, Some(content)) => {
                 self.create_remote_copy(security_db, &content, remote_copy_suffix)?;
@@ -147,11 +147,20 @@ impl SyncEngine {
     fn import_remote_entry(
         &self,
         security_db: &SecurityDbState,
+        expected_id: &str,
         content: &str,
     ) -> Result<VaultEntrySnapshot, SyncError> {
         let entry = self
             .decode_entry_content(security_db, content)?
             .into_import();
+        // 与 `import_entry` 同一口径：文件内容声明的 id 必须等于冲突路径里的 id，
+        // 否则远端内容可以借 `UseRemote` 覆盖同仓库内另一条条目。
+        if entry.id != expected_id {
+            return Err(SyncError::EntryCorrupted(format!(
+                "entry file id mismatch: conflict path {}, content {}",
+                expected_id, entry.id
+            )));
+        }
         let vault_file = &self.vault_file;
 
         security_db

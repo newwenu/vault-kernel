@@ -121,11 +121,7 @@ pub fn open_recovery_session(
 }
 
 fn is_safe_entry_id(id: &str) -> bool {
-    !id.is_empty()
-        && !id.contains('/')
-        && !id.contains('\\')
-        && !id.contains("..")
-        && !id.contains('\0')
+    crate::vault_file::is_safe_entry_id(id)
 }
 
 fn sync_error_to_vault_error(err: SyncError) -> VaultError {

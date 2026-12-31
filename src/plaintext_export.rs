@@ -94,5 +94,8 @@ pub fn write_private_file(target: &Path, content: &[u8]) -> Result<(), VaultErro
         return Err(VaultError::Io(err));
     }
 
+    // 目录项同样要落盘：rename 只是目录元数据变更，断电后可能未持久。
+    crate::atomic_write::sync_dir(parent).map_err(VaultError::Io)?;
+
     Ok(())
 }
