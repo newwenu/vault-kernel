@@ -11,7 +11,7 @@ publish.workspace = true
 # （取值权归内核，属 S8 版本线分离，不进同源比对）。
 [workspace]
 resolver = "2"
-members = ["crates/vault-crypto"]
+members = ["crates/vault-crypto", "crates/vault-platform"]
 
 [workspace.package]
 version = "0.1.0"
@@ -58,6 +58,43 @@ rsa = { version = "0.9", features = ["pem"] }
 # `[dev-dependencies]` 的条目供 `cfg(test)` 单元测试在不带特性时使用。
 tempfile = "3"
 assistant-vault-crypto = { path = "crates/vault-crypto" }
+assistant-vault-platform = { path = "crates/vault-platform" }
+# 平台成员 `crates/vault-platform` 的 crates.io 依赖：version / features 与主仓
+# `[workspace.dependencies]` 逐字同源（H5 ①b 判红）。平台库只出现在该成员的
+# target 段，内核 `assistant-vault` 自身仍零平台依赖。
+arboard = "3"
+keyring = "4"
+windows = { version = "0.62", features = [
+    "Foundation",
+    "Security_Credentials",
+    "Security_Cryptography",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_Globalization",
+    "Win32_System_JobObjects",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Power",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+] }
+windows-future = "0.3"
+core-foundation = "0.10"
+security-framework = "3.0"
+security-framework-sys = "2"
+libsecret = "0.1"
 
 [features]
 slow-tests = []

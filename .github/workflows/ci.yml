@@ -43,6 +43,12 @@ jobs:
       - name: 工具链组件
         run: rustup component add rustfmt clippy
 
+      # 平台成员 `crates/vault-platform` 的 Linux 支经 `libsecret` 绑定访问系统密钥环，
+      # 其 `libsecret-sys` 在 build script 里探测 pkg-config 的开发包；runner 镜像不带。
+      - name: libsecret 开发包（Linux）
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+
       - name: 格式
         run: cargo fmt --all -- --check
 

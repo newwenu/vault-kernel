@@ -1,0 +1,32 @@
+[package]
+name = "assistant-vault-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 依赖面（I133j S9 / D39）：内核门面 1 条 + 公共 crates.io 4 条 + 三段 target 依赖。
+# 不含主仓 path 依赖——`VaultError` 由 `assistant-vault` 门面转出，
+# 应用标识符由本 crate 的 `identity` 自持（`build.rs` 注入）。
+[dependencies]
+assistant-vault = { path = "../.." }
+log = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }
+arboard = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { workspace = true }
+windows = { workspace = true }
+windows-future = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = { workspace = true }
+security-framework = { workspace = true }
+security-framework-sys = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libsecret = { workspace = true }
+
+[lints]
+workspace = true

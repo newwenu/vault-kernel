@@ -127,3 +127,25 @@ api（用例面）
 | `tests/doc_boundary.rs` | `src/**` 文档注释不点名宿主与仓库布局 |
 | `tests/conf.rs` | 配置组落盘、加载、锁与 canonical 字节 |
 | 其余按域 | 审计、生物识别、剪贴板、生命周期、强度、恢复密钥、SSH、同步、CRUD、库文件 |
+
+## 9 平台成员 `crates/vault-platform`
+
+内核只声明端口，平台实现住在独立成员 crate `assistant-vault-platform`（本仓 workspace 成员，
+包名 `assistant-vault-platform`）：
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/lib.rs` | 平台别名 `PlatformKeyStore`（按 target 择一）、`create_key_store()`、`warm_up_keyring_backend()` |
+| `src/windows.rs` / `src/macos.rs` / `src/linux.rs` | Windows Hello / Touch ID / libsecret 三支生物识别与钥匙串后端 |
+| `src/clipboard.rs` | `ArboardBackend`（`Clipboard` 端口实现） |
+| `src/ssh_agent/{mod,windows,unix}.rs` | `create_agent_bridge()` 三支桥（Pageant / OpenSSH Agent / Unix `ssh-add`） |
+| `src/identity.rs` | `APP_IDENTIFIER`：钥匙串命名空间名的唯一来源 |
+| `tests/ports.rs` | 强制转换与工厂构造断言（不触碰真实密钥链与剪贴板） |
+
+纪律：
+
+- 该成员是**本仓唯一持有平台库**的 crate；内核自身仍零 `[target.*dependencies]`。
+- 只经内核门面取符号（`api::storage` / `port::*` / `types::VaultError`），不引用主仓 crate。
+- `APP_IDENTIFIER` 由本成员的 `build.rs` 注入（`rerun-if-env-changed` + 取值校验），
+  求值规则与主仓同名常量逐字同构；两份拷贝的漂移由主仓一条对拍断言兜底。
+- 具体桥类型不外露：宿主只经工厂取 `Box<dyn SshAgent>` / `Box<dyn BiometricKeyStore>`。
