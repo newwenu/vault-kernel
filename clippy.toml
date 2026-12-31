@@ -10,4 +10,11 @@ disallowed-methods = [
     "std::env::temp_dir",
     "tempfile::Builder::tempdir",
     "tempfile::Builder::tempdir_in",
+    # 出网客户端的构造路径：全仓唯一许可点在 assistant-net/src/client.rs。
+    # 1、2 堵「自己造 builder」，3、4 堵「不经 builder 直接出客户端」，5 堵「拿到 builder 自己 build」。
+    "reqwest::Client::builder",
+    "reqwest::ClientBuilder::new",
+    "reqwest::Client::new",
+    "reqwest::get",
+    "reqwest::ClientBuilder::build",
 ]
