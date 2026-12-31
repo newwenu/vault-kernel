@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "assistant-vault"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "assistant-vault-crypto"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -174,7 +174,7 @@ dependencies = [
 
 [[package]]
 name = "assistant-vault-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "assistant-vault",
