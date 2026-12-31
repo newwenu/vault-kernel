@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-// H10 依赖自洽（规格 §6.1）：path 型依赖必须落在本仓内。
+// H10 依赖自洽（规格 §6.1）：清单里的路径引用必须落在本仓内。
 //
-// 扫描面：根清单与各成员的 `Cargo.toml` 中所有 `[... dependencies]` 段（含 `[workspace.dependencies]`
-// 与 `[target.<cfg>.dependencies]`）的 `path = "..."` 条目。解析基准是该清单所在目录，
-// 边界是本仓根：解析结果越出本仓根即判红（`../` 越界、绝对路径外指都算）。
+// 扫描面：根清单与各成员的 `Cargo.toml`，三类路径引用全部纳入：
+//   ① 依赖条目 `path = "..."`——覆盖 `[dependencies]` / `[dev-dependencies]` /
+//      `[build-dependencies]`、`[workspace.dependencies]`、`[target.<cfg>.*]`、
+//      `[patch.*]` / `[replace]`；
+//   ② 目标定义 `path = "..."`——`[package] build`、`[lib]`、`[[bin]]`、`[[test]]`、
+//      `[[bench]]`、`[[example]]`；
+//   ③ `[workspace]` 的 `members` / `exclude` / `default-members` 数组项。
+// 解析基准是该清单所在目录，边界是本仓根：解析结果越出本仓根即判红（`../` 越界、
+// 绝对路径外指都算）。
 //
 // 用法: node scripts/check-deps.mjs
 // 退出码 0 通过 / 1 判红（列出越界条目与解析后的落点）。
@@ -14,9 +20,14 @@ import path from "node:path";
 import { ROOT } from "./lib/kernel-git.mjs";
 
 const ROOT_MANIFEST = "Cargo.toml";
-const SECTION_RE = /^\s*\[([^\]]+)\]\s*$/;
-const DEP_SECTION_RE = /^(?:workspace\.|target\.[^\]]*\.)?dependencies$/;
+// 同时认表段头 `[deps]` 与数组表段头 `[[test]]`：后者漏认会让 section 停在上一段，
+// 把目标定义的 `path` 误判成依赖条目。
+const SECTION_RE = /^\s*\[\[?([^\]]+)\]\]?\s*$/;
 const PATH_RE = /\bpath\s*=\s*"([^"]*)"/;
+// `[package] build` 不叫 path 却同样是路径引用：指向的 `.rs` 会被编译执行。
+const BUILD_RE = /^\s*build\s*=\s*"([^"]*)"/;
+const ARRAY_KEY_RE = /^(members|exclude|default-members)\s*=\s*\[/;
+const STRING_RE = /"([^"]*)"/g;
 
 function collectManifests() {
   const manifests = [ROOT_MANIFEST];
@@ -30,29 +41,87 @@ function collectManifests() {
   return manifests;
 }
 
+function kindOf(section) {
+  if (section === null) return "清单顶";
+  const bare = section.replace(/"/g, "").trim();
+  if (/^patch\b|^replace$/.test(bare)) return "补丁";
+  if (/dependencies$/.test(bare)) return "依赖";
+  if (bare === "workspace") return "工作区";
+  return "目标";
+}
+
+function countBrackets(line) {
+  let depth = 0;
+  for (const ch of line) {
+    if (ch === "[") depth += 1;
+    if (ch === "]") depth -= 1;
+  }
+  return depth;
+}
+
 function pathEntries(manifestRel) {
   const absolute = path.join(ROOT, manifestRel);
   const text = fs.readFileSync(absolute, "utf8");
   const baseDir = path.dirname(absolute);
   const entries = [];
   let section = null;
-  for (const raw of text.split("\n")) {
-    const header = SECTION_RE.exec(raw.trim());
-    if (header) {
-      section = header[1].replace(/"/g, "").trim();
-      continue;
-    }
-    if (section === null || !DEP_SECTION_RE.test(section)) continue;
-    const match = PATH_RE.exec(raw);
-    if (!match) continue;
-    const raw_path = match[1].trim();
+  let array = null;
+
+  const push = (kind, raw) => {
+    const value = raw.trim();
+    if (value.length === 0) return;
     entries.push({
       manifest: manifestRel,
-      section,
-      raw: raw_path,
-      resolved: path.resolve(baseDir, raw_path),
+      kind,
+      raw: value,
+      resolved: path.resolve(baseDir, value),
     });
+  };
+
+  const flushArray = () => {
+    for (const match of array.buf.matchAll(STRING_RE)) {
+      push(`工作区 ${array.key}`, match[1]);
+    }
+    array = null;
+  };
+
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (line.startsWith("#")) continue;
+
+    if (array !== null) {
+      array.buf += ` ${line}`;
+      array.depth += countBrackets(line);
+      if (array.depth === 0) flushArray();
+      continue;
+    }
+
+    const header = SECTION_RE.exec(line);
+    if (header) {
+      section = header[1];
+      continue;
+    }
+
+    if (section === "workspace") {
+      const key = ARRAY_KEY_RE.exec(line);
+      if (key) {
+        array = { key: key[1], buf: line, depth: countBrackets(line) };
+        if (array.depth === 0) flushArray();
+        continue;
+      }
+    }
+
+    const match = PATH_RE.exec(line);
+    if (match) {
+      push(kindOf(section), match[1]);
+      continue;
+    }
+
+    const build = BUILD_RE.exec(line);
+    if (build) push("构建脚本", build[1]);
   }
+
+  if (array !== null) flushArray();
   return entries;
 }
 
@@ -70,20 +139,20 @@ function main() {
 
   console.log("[deps] H10 依赖自洽");
   console.log(`  清单：${manifests.join(" / ")}`);
-  console.log(`  path 条目：${entries.length} 条`);
+  console.log(`  路径引用：${entries.length} 条`);
   for (const entry of entries) {
     console.log(
-      `    ${entry.manifest} [${entry.section}] path = "${entry.raw}" -> ${entry.resolved}`,
+      `    ${entry.manifest} [${entry.kind}] "${entry.raw}" -> ${entry.resolved}`,
     );
   }
   if (offenders.length === 0) {
-    console.log("[deps] 通过：全部 path 条目落在本仓内");
+    console.log("[deps] 通过：全部路径引用落在本仓内");
     return 0;
   }
   console.log(`[deps] 判红 ${offenders.length} 处：`);
   for (const entry of offenders) {
     console.log(
-      `  [红] ${entry.manifest} [${entry.section}] path = "${entry.raw}" 解析为 ${entry.resolved}，越出本仓根 ${ROOT}`,
+      `  [红] ${entry.manifest} [${entry.kind}] "${entry.raw}" 解析为 ${entry.resolved}，越出本仓根 ${ROOT}`,
     );
   }
   return 1;

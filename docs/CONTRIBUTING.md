@@ -24,9 +24,9 @@
 | 档位 | 1 / 2 / 3 / 4 |
 | 理由 | 一行，说明为什么取这个版本档位 |
 
-规则：
+规则（本仓无脚本判据，由评审时人工核对）：
 
-- 标题版本号必须等于 `[workspace.package].version`；两者不一致即判红。
+- 标题版本号必须等于 `[workspace.package].version`。
 - 版本号未变时**不得新增标题**；版本号变化时条目数必须同步增加。
 - 同一版本号不得出现两个标题。
 - 理由行不得出现本条版本号以外的版本号，也不得用「跟随产品版本」一类措辞——内核版本的取值理由
@@ -45,7 +45,7 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 （已被忽略、不进仓库），填本机的静态三元组安装树根；Linux / macOS 删掉该行即可（系统 OpenSSL
 或 CommonCrypto 已够用）。CI 由 workflow 自行装库并注入同名变量，不依赖这个文件。
 
-单入口 `npm run check`，七段顺序执行、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
+单入口 `npm run check`，六段顺序执行、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
 一次运行照亮全部错误面）：
 
 | 段 | 命令 | 判什么 |
@@ -54,11 +54,10 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 | 2 静态检查 | `cargo clippy --all-targets --all-features -- -D warnings` | 零告警（含 `workspace.lints` 的 deny 项） |
 | 3 测试 | `cargo test --all-features` | 全量用例（含 `required-features` 门控目标，已覆盖契约自洽） |
 | 4 契约自洽 | `node scripts/contract.mjs verify` | DTO decl 集合与确定性（见 [CONTRACT.md](./CONTRACT.md)）；无外部锚点时判据已由第 3 段的 `contract_bindings` 跑过，故不重跑 `cargo test`，只保留独立失败面 |
-| 5 变更记录 | `node scripts/check-changelog.mjs` | 版本线同步、五字段、理由可解释 |
-| 6 文档边界 | `node scripts/check-docs.mjs` | 六件齐备、无产品仓路径 / 绝对路径 / 外链、镜像声明段逐字 |
-| 7 依赖自洽 | `node scripts/check-deps.mjs` | path 型依赖全部落在本仓内 |
+| 5 文档边界 | `node scripts/check-docs.mjs` | `docs/**/*.md` 与仓根 `README.md` 里本机绝对路径（盘符路径、`file:` 协议地址）零命中 |
+| 6 依赖自洽 | `node scripts/check-deps.mjs` | 清单里的全部路径引用（依赖条目、目标定义、构建脚本、工作区成员）落在本仓内 |
 
-两档入口：`npm run check` 全量七段（本地默认）；`npm run check:gate` 只跑 4–7 段，用于 CI——
+两档入口：`npm run check` 全量六段（本地默认）；`npm run check:gate` 只跑 4–6 段，用于 CI——
 编译类三段在 workflow 里已分步跑过，再跑一遍只是重复编译与重复判据。
 
 单段也可直接跑（例如 `node scripts/check-docs.mjs`），用于定位失败段；`node scripts/contract.mjs verify`
