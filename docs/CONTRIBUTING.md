@@ -45,23 +45,22 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 （已被忽略、不进仓库），填本机的静态三元组安装树根；Linux / macOS 删掉该行即可（系统 OpenSSL
 或 CommonCrypto 已够用）。CI 由 workflow 自行装库并注入同名变量，不依赖这个文件。
 
-单入口 `npm run check`，六段顺序执行、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
+单入口 `npm run check`，五段顺序执行、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
 一次运行照亮全部错误面）：
 
 | 段 | 命令 | 判什么 |
 | --- | --- | --- |
 | 1 格式 | `cargo fmt --all -- --check` | 格式零差异 |
 | 2 静态检查 | `cargo clippy --all-targets --all-features -- -D warnings` | 零告警（含 `workspace.lints` 的 deny 项） |
-| 3 测试 | `cargo test --all-features` | 全量用例（含 `required-features` 门控目标，已覆盖契约自洽） |
-| 4 契约自洽 | `node scripts/contract.mjs verify` | DTO decl 集合与确定性（见 [CONTRACT.md](./CONTRACT.md)）；无外部锚点时判据已由第 3 段的 `contract_bindings` 跑过，故不重跑 `cargo test`，只保留独立失败面 |
-| 5 文档边界 | `node scripts/check-docs.mjs` | `docs/**/*.md` 与仓根 `README.md` 里本机绝对路径（盘符路径、`file:` 协议地址）零命中 |
-| 6 依赖自洽 | `node scripts/check-deps.mjs` | 清单里的全部路径引用（依赖条目、目标定义、构建脚本、工作区成员）落在本仓内 |
+| 3 测试 | `cargo test --all-features` | 全量用例（含 `required-features` 门控目标；契约自洽的 `contract_bindings` 在此段执行） |
+| 4 文档边界 | `node scripts/check-docs.mjs` | `docs/**/*.md` 与仓根 `README.md` 里本机绝对路径（盘符路径、`file:` 协议地址）零命中 |
+| 5 依赖自洽 | `node scripts/check-deps.mjs` | 清单里的全部路径引用（依赖条目、目标定义、构建脚本、工作区成员）落在本仓内 |
 
-两档入口：`npm run check` 全量六段（本地默认）；`npm run check:gate` 只跑 4–6 段，用于 CI——
+两档入口：`npm run check` 全量五段（本地默认）；`npm run check:gate` 只跑 4–5 段，用于 CI——
 编译类三段在 workflow 里已分步跑过，再跑一遍只是重复编译与重复判据。
 
-单段也可直接跑（例如 `node scripts/check-docs.mjs`），用于定位失败段；`node scripts/contract.mjs verify`
-不带 `--covered` 时会真的重跑 `cargo test`，供单独核对契约时用。
+单段也可直接跑（例如 `node scripts/check-docs.mjs`），用于定位失败段。契约判据没有独立脚本，
+单独核对时直接跑 `cargo test --features test-support --test contract_bindings`（见 [CONTRACT.md](./CONTRACT.md) §4）。
 
 只放「目录内可判」的门禁：需要两侧对拍或产品仓视角的判据（同源比对、子仓在场、消费清单、变更档位）
 留在产品仓门禁，本仓不重复实现。

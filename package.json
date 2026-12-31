@@ -7,9 +7,7 @@
   "license": "MIT",
   "scripts": {
     "check": "node scripts/check.mjs",
-    "check:gate": "node scripts/check.mjs --skip-build",
-    "contract:gen": "node scripts/contract.mjs gen",
-    "contract:check": "node scripts/contract.mjs verify"
+    "check:gate": "node scripts/check.mjs --skip-build"
   },
   "engines": {
     "node": ">=20"

@@ -1,15 +1,14 @@
 #!/usr/bin/env node
-// 单入口门禁（规格 §6.1 / docs/CONTRIBUTING.md §4）：六段顺序执行，逐段汇报，末尾汇总。
+// 单入口门禁（规格 §6.1 / docs/CONTRIBUTING.md §4）：五段顺序执行，逐段汇报，末尾汇总。
 //
 //   1 格式      cargo fmt --all -- --check
 //   2 静态检查  cargo clippy --all-targets --all-features -- -D warnings
-//   3 测试      cargo test --all-features
-//   4 契约自洽  node scripts/contract.mjs verify
-//   5 文档边界  node scripts/check-docs.mjs
-//   6 依赖自洽  node scripts/check-deps.mjs
+//   3 测试      cargo test --all-features（含契约自洽的 contract_bindings）
+//   4 文档边界  node scripts/check-docs.mjs
+//   5 依赖自洽  node scripts/check-deps.mjs
 //
 // 用法:
-//   node scripts/check.mjs                  六段全跑（本地默认）
+//   node scripts/check.mjs                  五段全跑（本地默认）
 //   node scripts/check.mjs --skip-build     跳过 1–3 段（CI 已分步跑过编译类门禁时用）
 // 退出码 0 全绿 / 1 有段判红。
 
@@ -35,9 +34,15 @@ const node = (label, script, extra = []) => ({
 function segments() {
   return [
     cargo(["fmt", "--all", "--", "--check"]),
-    cargo(["clippy", "--all-targets", "--all-features", "--", "-D", "warnings"]),
+    cargo([
+      "clippy",
+      "--all-targets",
+      "--all-features",
+      "--",
+      "-D",
+      "warnings",
+    ]),
     cargo(["test", "--all-features"]),
-    node("契约自洽", "contract.mjs", ["verify", "--covered"]),
     node("文档边界", "check-docs.mjs"),
     node("依赖自洽", "check-deps.mjs"),
   ];
@@ -82,7 +87,9 @@ function main() {
     console.log(`\n[check] 全绿：${list.length} 段通过，总耗时 ${total}s`);
     return 0;
   }
-  console.log(`\n[check] 判红 ${failed.length} 段（共 ${list.length} 段，总耗时 ${total}s）：`);
+  console.log(
+    `\n[check] 判红 ${failed.length} 段（共 ${list.length} 段，总耗时 ${total}s）：`,
+  );
   for (const item of failed) {
     console.log(`  [红] 第 ${item.tag} 段 ${item.label}（${item.cost}s）`);
   }

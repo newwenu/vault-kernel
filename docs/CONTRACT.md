@@ -29,20 +29,22 @@ DTO 派生 `TS` 但不带 `export`：导出动作只在显式导出用例里发�
 | 环境变量 | 由谁注入 | 指向 | 用途 |
 | --- | --- | --- | --- |
 | `VAULT_CONTRACT_MANIFEST` | 宿主（产品仓的契约入口） | 契约清单的绝对路径 | 由清单取生成物路径，写盘或比对 |
-| `VAULT_CONTRACT_OUT` | 本仓 `scripts/contract.mjs`（`gen`） | 生成物路径（绝对，或相对 crate 根） | 目录内自持时把生成物写到本仓内 |
+| `VAULT_CONTRACT_OUT` | 手动注入（跑导出用例前设环境变量） | 生成物路径（绝对，或相对 crate 根） | 目录内自持时把生成物写到本仓内 |
 
 两者都缺即自洽模式。`VAULT_CONTRACT_MANIFEST` 必须是绝对路径且以清单文件名结尾——路径推导只
 发生在注入方，内核不自行推导仓库根。
 
 ## 4 目录内用法
 
+本仓不设契约脚本，判据由用例本身承载，两条命令直接跑：
+
 | 命令 | 行为 |
 | --- | --- |
-| `npm run contract:gen` | 跑导出用例（`-- --ignored`），注入 `VAULT_CONTRACT_OUT` 写盘（默认落在 `target/contract/`） |
-| `npm run contract:check` | 跑比对用例：自洽模式（确定性 + decl 集合）；外部已注入锚点时按注入值比对 |
+| `cargo test --features test-support --test contract_bindings` | 比对用例：无锚点即自洽模式（确定性 + decl 集合）；已注入锚点时按注入值比对。`npm run check` 的第 3 段 `cargo test --all-features` 已覆盖此目标 |
+| `cargo test --features test-support --test contract_bindings -- --ignored` | 导出用例：渲染并写盘，供人工查看。须先设 `VAULT_CONTRACT_OUT`（缺锚点时用例直接失败并报出两个变量名） |
 
-产品仓的生成物由产品仓的契约入口负责写盘与比对，本仓的 `gen` 只产出可人工查看的本地副本，
-不写入产品仓。
+导出用例写盘路径由注入方决定，习惯上取 `target/contract/vault.contract.ts`（落在 `target/` 下、已被忽略）。
+产品仓的生成物由产品仓的契约入口负责写盘与比对，本仓的导出只产出可人工查看的本地副本，不写入产品仓。
 
 ## 5 工具子集
 

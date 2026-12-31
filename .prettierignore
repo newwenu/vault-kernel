@@ -1,0 +1,7 @@
+# Markdown 排版归 readme-spec：表格按列宽手写，prettier 会把整表重排成
+# 「每行都变」的噪声 diff（实测单文件 91 行改动），因此一律拒绝，
+# 含显式调用 `prettier --write docs/**.md`
+*.md
+# 外部参考项目与一次性脚本区，不参与构建
+references
+temp-backup
