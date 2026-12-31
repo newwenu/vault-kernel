@@ -1,7 +1,7 @@
 {
   "name": "assistant-vault",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "密码库内核：独立自持 workspace，含目录内门禁与文档",
   "license": "MIT",

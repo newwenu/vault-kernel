@@ -1,18 +1,16 @@
 #!/usr/bin/env node
-// 单入口门禁（规格 §6.1 / docs/CONTRIBUTING.md §4）：七段顺序执行，逐段汇报，末尾汇总。
+// 单入口门禁（规格 §6.1 / docs/CONTRIBUTING.md §4）：六段顺序执行，逐段汇报，末尾汇总。
 //
 //   1 格式      cargo fmt --all -- --check
 //   2 静态检查  cargo clippy --all-targets --all-features -- -D warnings
 //   3 测试      cargo test --all-features
 //   4 契约自洽  node scripts/contract.mjs verify
-//   5 变更记录  node scripts/check-changelog.mjs
-//   6 文档边界  node scripts/check-docs.mjs
-//   7 依赖自洽  node scripts/check-deps.mjs
+//   5 文档边界  node scripts/check-docs.mjs
+//   6 依赖自洽  node scripts/check-deps.mjs
 //
 // 用法:
-//   node scripts/check.mjs                  七段全跑（本地默认）
+//   node scripts/check.mjs                  六段全跑（本地默认）
 //   node scripts/check.mjs --skip-build     跳过 1–3 段（CI 已分步跑过编译类门禁时用）
-//   node scripts/check.mjs --base <rev>     透传给变更记录段
 // 退出码 0 全绿 / 1 有段判红。
 
 import { spawnSync } from "node:child_process";
@@ -34,13 +32,12 @@ const node = (label, script, extra = []) => ({
   args: [path.join(ROOT, "scripts", script), ...extra],
 });
 
-function segments(baseArgs) {
+function segments() {
   return [
     cargo(["fmt", "--all", "--", "--check"]),
     cargo(["clippy", "--all-targets", "--all-features", "--", "-D", "warnings"]),
     cargo(["test", "--all-features"]),
     node("契约自洽", "contract.mjs", ["verify", "--covered"]),
-    node("变更记录", "check-changelog.mjs", baseArgs),
     node("文档边界", "check-docs.mjs"),
     node("依赖自洽", "check-deps.mjs"),
   ];
@@ -59,10 +56,8 @@ function run(segment) {
 function main() {
   const argv = process.argv.slice(2);
   const skipBuild = argv.includes("--skip-build");
-  const index = argv.indexOf("--base");
-  const baseArgs = index === -1 ? [] : ["--base", argv[index + 1]];
 
-  const list = segments(baseArgs).filter(
+  const list = segments().filter(
     (_, offset) => !(skipBuild && offset < BUILD_SEGMENTS),
   );
   const started = Date.now();

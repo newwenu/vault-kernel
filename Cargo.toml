@@ -5,10 +5,10 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# 内核目录自持 workspace 根（I133g S7a 形态 C）：本 crate 因此是独立 workspace 的
-# 唯一成员，主仓以 `exclude` 把它移出成员表。以下六块均为 `src-tauri/Cargo.toml`
-# 同源副本，漂移由 H5 判红；唯一例外是 `[workspace.package]` 的 `version` 键
-# （取值权归内核，属 S8 版本线分离，不进同源比对）。
+# 内核目录自持 workspace 根：本 crate 是根包，两个子 crate 住在 `crates/` 下；
+# 产品仓以 `exclude` 把本目录移出成员表。以下六块与产品仓的宿主清单同源（漂移由
+# 产品仓的同源比对判红），唯一例外是 `[workspace.package]` 的 `version` 键
+# （取值权归内核，属版本线分离，不进同源比对）。
 [workspace]
 resolver = "2"
 members = ["crates/vault-crypto", "crates/vault-platform"]
@@ -58,9 +58,8 @@ rsa = { version = "0.9", features = ["pem"] }
 # `[dev-dependencies]` 的条目供 `cfg(test)` 单元测试在不带特性时使用。
 tempfile = "3"
 assistant-vault-crypto = { path = "crates/vault-crypto" }
-assistant-vault-platform = { path = "crates/vault-platform" }
-# 平台成员 `crates/vault-platform` 的 crates.io 依赖：version / features 与主仓
-# `[workspace.dependencies]` 逐字同源（H5 ①b 判红）。平台库只出现在该成员的
+# 平台成员 `crates/vault-platform` 的 crates.io 依赖：version / features 与产品仓
+# 宿主清单逐字同源（漂移由产品仓的同源比对判红）。平台库只出现在该成员的
 # target 段，内核 `assistant-vault` 自身仍零平台依赖。
 arboard = "3"
 keyring = "4"
@@ -230,23 +229,20 @@ path = "tests/kernel_scan.rs"
 [lints]
 workspace = true
 
-# 以下三块为 `src-tauri/Cargo.toml` 的逐字副本（H5 ①a 判红）：不复制则目录内
+# 以下三块与产品仓的宿主清单同源（漂移由产品仓的同源比对判红）：不复制则目录内
 # 走 cargo 默认（dev debug=2、依赖 opt-level=0、release 无 lto / 不 strip），
-# `argon2` / `rusqlite` / `zxcvbn` 在 opt-level=0 下会让内核测试耗时与产物形态偏离主仓口径。
+# `argon2` / `rusqlite` / `zxcvbn` 在 opt-level=0 下会让内核测试耗时与产物形态偏离产品仓口径。
 [profile.dev]
 # 工作区 crate 不优化：日常增量编译与集成测试 target 的重编成本主要来自它们。
-# 截屏链路的图像编解码热点全在第三方依赖（image / zune-jpeg / png / xcap），由下方
-# package."*" 单独优化；工作区内只保留 DynamicImage 等非泛型调用，避免重采样与像素拷贝
-# 以泛型单态化落到 opt-level=0 的 codegen 里（见 src/screenshot/capture/mod.rs、crop.rs）。
 opt-level = 0
 # 调试信息降为 1（仅文件/行号，不含变量与类型全量信息）：集成测试 target 各自静态链接
 # 整条依赖图，完整 debug=2 的 PDB 随 target 数增长，且依赖哈希变化后旧产物不回收。
 # 降级后 backtrace 仍可读，PDB 体积显著缩小。
 debug = 1
 
-# 依赖保持 opt-level=1：图像编解码（截屏预览 JPEG、裁剪 PNG）在 opt-level=0 下慢约 6 倍，
-# 实测 2520x1680 抓帧+编码 807ms，opt-level=1 降到 142ms，opt-level=3 为 131ms。
-# 依赖命中缓存后不再随日常改动重编，属于一次性成本；通配不覆盖 workspace 成员。
+# 依赖保持 opt-level=1：`argon2` / `zxcvbn` / SQLCipher 这类纯计算依赖在 opt-level=0 下
+# 会让内核测试慢数倍；依赖命中缓存后不再随日常改动重编，属于一次性成本。
+# 通配不覆盖 workspace 成员：两个子 crate 仍按 [profile.dev] 的 opt-level=0 编译。
 # debug=0：依赖不产调试信息。集成测试 target 静态链接整条依赖图，PDB 里绝大部分体积来自依赖，
 # 归零后 PDB 显著缩小；工作区自身仍保留 line tables（[profile.dev] 的 debug=1），
 # 崩溃回溯落在自己代码时文件与行号依然可读。
