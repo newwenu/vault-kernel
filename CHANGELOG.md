@@ -4,6 +4,26 @@
 加五字段（来源 / 消费者 / 契约 / 格式 / 档位）与一行理由。版本号取内核
 `[workspace.package].version`，与产品仓版本线互不推导。
 
+## 0.2.1 — 2026-12-31
+
+按代码质量审计（`docs/store/code-quality-audit.md`）处置可达缺陷：条目 id 校验收到唯一咽喉点
+`entry_file_path`，`decode_entry_content` 与冲突解决导入同口径校验，畸形或越界 id 返回
+`EntryCorrupted` 而不再拼出仓库外路径、也不再用未认证字段触发 AAD 断言；仓库布局校验进入前先清
+残留 `.tmp`，`write_atomically` 失败清理暂存；落盘统一到 `durable_write`（暂存 + 文件同步 +
+rename + 父目录同步）；`VACUUM INTO` 路径转义单引号；`rekey` 改用恒定时间比较；manifest 条目 id
+纳入校验；备份库生物识别失败原因按时间戳淘汰；锁定态审计日志降为 `debug`。
+
+门禁同批收为五段：删除恒返回 0 的 `scripts/contract.mjs`，契约判据并入第 3 段
+`cargo test --all-features` 的 `contract_bindings`，`contract:gen` / `contract:check` 两个 npm
+入口随之下线。
+
+- 来源：内核自主
+- 消费者：产品装配, 零界面装配
+- 契约：不变
+- 格式：无
+- 档位：1
+- 理由：只收紧入参校验与落盘耐久性、并下线不判任何判据的契约脚本，公开面与落盘格式均未变，故按档 1。
+
 ## 0.2.0 — 2026-12-31
 
 内核转入本仓独立开发，落点、门禁与回收工具按「单独检出即可构建、测试、清理」收口：根目录的
