@@ -145,7 +145,7 @@ api（用例面）
 纪律：
 
 - 该成员是**本仓唯一持有平台库**的 crate；内核自身仍零 `[target.*dependencies]`。
-- 只经内核门面取符号（`api::storage` / `port::*` / `types::VaultError`），不引用主仓 crate。
+- 只经内核门面取符号（`api::storage` / `port::*` / `types::VaultError`），不引用产品仓 crate。
 - `APP_IDENTIFIER` 由本成员的 `build.rs` 注入（`rerun-if-env-changed` + 取值校验），
-  求值规则与主仓同名常量逐字同构；两份拷贝的漂移由主仓一条对拍断言兜底。
+  求值规则与产品仓同名常量逐字同构；两份拷贝的漂移由产品仓一条对拍断言兜底。
 - 具体桥类型不外露：宿主只经工厂取 `Box<dyn SshAgent>` / `Box<dyn BiometricKeyStore>`。
