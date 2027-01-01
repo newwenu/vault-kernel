@@ -4,6 +4,27 @@
 加五字段（来源 / 消费者 / 契约 / 格式 / 档位）与一行理由。版本号取内核
 `[workspace.package].version`，与产品仓版本线互不推导。
 
+## 0.2.2 — 2026-01-01
+
+按安全基线收紧规格（`docs/store/I01-security-baseline-hardening-spec.md`）处置三份分析里的
+「不碰落盘格式、不扩公开面、不加依赖」项：新增仓根 `.gitattributes`（`* text=auto eol=lf`），
+内核仓的索引与工作树行尾统一为 LF，本机 `core.autocrlf` 不再生效；`open_dek` 的中转明文改由
+`Zeroizing` 持有，DEK 明文不再残留在已释放堆上；内核与 crypto 两个 crate 根加
+`#![deny(unsafe_code)]`，唯一的生产 unsafe（`SecureString::drop` 原地零化）加定点豁免；CI 矩阵补
+macOS 平台，让平台支首次进入编译面；同步的 `validate_meta_identity` 把版本读取提到布局校验之前，
+新版本仓库不再被误报为「含禁用文件」。
+
+行为变更一处：远端无 `.vault-meta` 且带杂项文件时，错误码由 `RepositoryContainsForbiddenFile`
+改为 `NotInitialized`——远端根本不是保险库时报「未初始化」更准。同时 `.tmp` 自愈不再覆盖
+版本过新的仓库，v3 仓库一律在读到版本时早退，这是有意为之。
+
+- 来源：内核自主
+- 消费者：产品装配, 零界面装配
+- 契约：不变
+- 格式：无
+- 档位：1
+- 理由：只收紧 lint、行尾口径与同步错误的判定次序，公开面与落盘格式均未变，故按档 1。
+
 ## 0.2.1 — 2026-12-31
 
 按代码质量审计（`docs/store/code-quality-audit.md`）处置可达缺陷：条目 id 校验收到唯一咽喉点
