@@ -6,6 +6,7 @@ use hkdf::Hkdf;
 use log::warn;
 use rand::Rng;
 use sha2::Sha256;
+use zeroize::Zeroizing;
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce as AesNonce};
@@ -123,15 +124,19 @@ pub fn open_dek(kek: &Kek, wrapped: &[u8], aad: &[u8]) -> Result<Dek, VaultError
     let nonce = AesNonce::from_slice(nonce_bytes);
     // GCM 解密失败无法区分「密码错误」与「密文损坏」，一律映射 `InvalidPassword`；
     // 仅解密成功但明文长度异常时映射 `VaultCorrupted`，前端 `invalidPassword` 文案覆盖两者。
-    let plaintext = cipher
-        .decrypt(
-            nonce,
-            Payload {
-                msg: ciphertext,
-                aad,
-            },
-        )
-        .map_err(|_| VaultError::InvalidPassword)?;
+    // 中转明文用 `Zeroizing` 持有：拷贝进 `[u8; DEK_SIZE]` 后本变量即 drop，
+    // 裸 `Vec<u8>` 会把 DEK 明文留在已释放的堆上。
+    let plaintext = Zeroizing::new(
+        cipher
+            .decrypt(
+                nonce,
+                Payload {
+                    msg: ciphertext,
+                    aad,
+                },
+            )
+            .map_err(|_| VaultError::InvalidPassword)?,
+    );
 
     let dek_bytes: [u8; DEK_SIZE] = plaintext
         .as_slice()
