@@ -135,7 +135,7 @@ rusqlite 不支持给 `VACUUM INTO` 传参数，路径含单引号（如用户�
 | --- | --- | --- |
 | 生产路径崩溃点 | 无 `unwrap` / `expect` / `panic` / `assert` | 命中项全部落在 `#[cfg(test)]` 或 `src/test_support/`；例外仅 `src/vault_file/meta.rs:147`（HMAC 密钥长度）与 `:153`（序列化不变量），均为编译期不变量 |
 | 锁 poisoning | 全部 `unwrap_or_else(\|e\| e.into_inner())` | 无一处会因毒化级联 panic |
-| 敏感类型零化 | `Dek` / `Kek` / `DbKey` / `MetaKey` / `PerEntryKey` / `VaultPlaintext` / `SecureString` 均 `Zeroize` + `Drop`，Debug 输出 `[REDACTED; N bytes]` | `crates/vault-crypto/src/vault_crypto/types.rs` |
+| 敏感类型零化 | `Dek` / `Kek` / `DbKey` / `MetaKey` / `PerEntryKey` / `VaultPlaintext` / `SecureString` 均 `Zeroize` + `Drop`，Debug 输出 `[REDACTED; N bytes]`；`open_dek` 的中转明文由 `Zeroizing` 持有（0.2.2 补齐） | `crates/vault-crypto/src/vault_crypto/types.rs` |
 | 审计 pending | 三个队列都有上限与丢弃计数 | 无界增长不存在 |
 | 全量重加密 | 先全部暂存，全部成功才批量 rename，失败清理完整 | `src/vault_file/entry.rs:112` |
 | 密码学常量 | 密钥长度、nonce 长度、AAD 前缀均为常量，无运行时动态分支 | `crates/vault-crypto/src/vault_crypto/mod.rs` |

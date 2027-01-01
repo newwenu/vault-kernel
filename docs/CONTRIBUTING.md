@@ -45,6 +45,14 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 （已被忽略、不进仓库），填本机的静态三元组安装树根；Linux / macOS 删掉该行即可（系统 OpenSSL
 或 CommonCrypto 已够用）。CI 由 workflow 自行装库并注入同名变量，不依赖这个文件。
 
+macOS 前置结论：不需要手工注入 `OPENSSL_DIR`——`bundled-sqlcipher` 的 OpenSSL 由 `openssl-sys`
+自行定位，runner 镜像自带 Homebrew OpenSSL。该结论以 macOS 段首次全绿为准；若该段因找不到
+OpenSSL 判红，按 Windows 同法在该 runner 上注入 `OPENSSL_DIR`，并把结论回写到本行。
+
+行尾口径：仓根 `.gitattributes` 声明 `* text=auto eol=lf`，索引与工作树一律 LF，本机
+`core.autocrlf` 不再生效。本仓全是源码、文档与脚本，没有字节敏感文件，不需要 `-text` 兜底；
+保险库仓（`.enc` / `.vault-meta` 拒绝行尾转换）的口径随落盘格式批次落地。
+
 单入口 `npm run check`，顺序执行各段、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
 一次运行照亮全部错误面）。下表是本仓门禁段的唯一清单，其余文档只指路不复述：
 

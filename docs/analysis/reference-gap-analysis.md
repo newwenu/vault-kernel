@@ -481,9 +481,13 @@ gopass `internal/backend/crypto` 可切 gpg / age / plain。
 
 ## 7 处置状态
 
-本文为对照分析，尚未处置；处置时按批次在本节登记（格式与
+本文为对照分析；已处置项按批次在本节登记（格式与
 `docs/store/code-quality-audit.md` §8 一致：项 / 状态 / 落点）。
 
 | 项 | 状态 | 落点 |
 | --- | --- | --- |
-| G1–G22 | 未处置 | — |
+| `G13` `open_dek` 明文未清零 | 已修（0.2.2） | `crates/vault-crypto/src/vault_crypto/mod.rs` 的中转明文改 `Zeroizing`；判据为评审登记，见 `docs/store/I01-security-baseline-hardening-spec.md` §3.2 |
+| `G14` 无 `unsafe` 兜底 lint | 已修（0.2.2） | `src/lib.rs` 与 `crates/vault-crypto/src/lib.rs` 各加 `#![deny(unsafe_code)]`；唯一豁免加 `#[allow(unsafe_code)]` + 理由；词元普查用例 `tests/security_baseline.rs` |
+| `G20` CI 缺 macOS | 已修（0.2.2） | `.github/workflows/ci.yml` 矩阵加 `macos-latest`；macOS 的 `OPENSSL_DIR` 结论写回 `docs/CONTRIBUTING.md` §4 |
+| `G21` 无 Miri / UB 检查 | 不做（随 `G14` 收口） | 豁免注释内写明「该 unsafe 只用于 `String::as_bytes_mut` 的零化，Miri 无法覆盖清零语义」 |
+| 其余 `G1`–`G12` / `G15`–`G19` / `G22` | 未处置 | — |

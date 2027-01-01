@@ -340,13 +340,13 @@ rebase 全套）本仓一条都用不上**。所以「换 libgit2 不会因能�
 
 ## 10 处置状态
 
-本文为专题分析，尚未处置；处置时按 §8 批次在本节登记（格式与 `docs/store/code-quality-audit.md` §8
+本文为专题分析；已处置项按 §8 批次在本节登记（格式与 `docs/store/code-quality-audit.md` §8
 一致：项 / 状态 / 落点）。
 
 | 项 | 状态 | 落点 |
 | --- | --- | --- |
-| §6 版本判定次序 | 未处置 | — |
+| §6 版本判定次序 | 已修（0.2.2） | `src/sync_engine/pull_push.rs` 的 `validate_meta_identity` 把版本读取提到布局校验之前；三条用例在 `tests/vault_file.rs`，判据见 `docs/store/I01-security-baseline-hardening-spec.md` §3.5 |
 | `N1` 拒绝删除路径 | 未处置 | — |
 | `N2` `git-tests` 特性零使用 | 未处置 | §7.4 第 2 条 |
-| `N3` 缺 `.gitattributes` | 未处置 | 仓库根无 `.gitattributes`，`autocrlf` 会在 Windows 侧改写 `.enc` / `.vault-meta` 字节；当前靠「内容均为 base64 / JSON 单行」侥幸不触发，属正确性风险而非已发生缺陷。处置：加 `* -text` 让 git 不做行尾转换 |
+| `N3` 缺 `.gitattributes` | 部分处置（0.2.2） | 内核仓新增 `.gitattributes`（`* text=auto eol=lf`），内容由 `tests/security_baseline.rs` 断言；保险库仓的 `* -text`（`.enc` / `.vault-meta` 拒绝行尾转换）需 `check_repository_layout` 白名单放行新文件名，属落盘格式变更，移交格式批，见 `docs/store/I01-security-baseline-hardening-spec.md` §3.1 |
 | G1 / G6 / G10 / G11 | 未处置 | 主文档 `docs/analysis/reference-gap-analysis.md` |

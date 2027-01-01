@@ -8,7 +8,7 @@
 
 | 项 | 来源编号 | 一句话 | 改动面 | 契约 | 格式 |
 | --- | --- | --- | --- | --- | --- |
-| 行尾转换未禁止 | `N3` | 仓根缺 `.gitattributes`，Windows 侧 `autocrlf` 可静默改写 `.enc` / `.vault-meta` 字节 | 仓根 1 个新文件 + 1 条用例 | 不变 | 无 |
+| 行尾转换未禁止 | `N3` | 仓根缺 `.gitattributes`，Windows 侧 `autocrlf` 可静默改写内核仓工作树行尾 | 仓根 1 个新文件 + 1 条用例；保险库仓同项移交格式批 | 不变 | 无 |
 | DEK 明文残留 | `G13` | `open_dek` 的中转明文未零化，与已声明的零化基线不一致 | `crates/vault-crypto` 1 处 | 不变 | 无 |
 | unsafe 无门禁 | `G14` | 全仓唯一生产 unsafe 无 lint 兜底，新增 unsafe 不会被拦 | 两个 crate 根 + 1 处豁免 + 1 条用例 | 不变 | 无 |
 | macOS 支未编译 | `G20` | `crates/vault-platform` 的 macOS 支在 CI 里从不编译 | `.github/workflows/ci.yml` 1 行 + 一项实测 | 不变 | 无 |
@@ -36,31 +36,31 @@
 
 ### 3.1 `N3` 行尾转换未禁止（完整性）
 
-现状：仓根无 `.gitattributes`（`.gitignore` 也未忽略它）。`.enc` 与 `.vault-meta` 当前内容是 base64 与
-单行 JSON，`autocrlf` 侥幸不触发；一旦落盘字节出现行尾（例如未来附件分块头、或任何多行落盘），
-git 会在检出时静默改写字节。
+风险面有两处，落点不同，本节分开处置。
 
-影响：manifest 是 sha256 逐条比对（`src/vault_file/meta.rs` 的 `verify_manifest`），工作树字节被改写即
-`VaultManifestMismatch`；两侧字节不同还会让 `.enc` 每次提交都产生假 diff，冲突检测退化成「永远冲突」
-（同步分析 §3 的判据 B）。
+内核仓：仓根无 `.gitattributes`，本机 `core.autocrlf` 一旦为 `true`，检出时会把索引里的 LF 换成 CRLF，
+提交时再换回去。语义无损，但 `git ls-files --eol` 会长期混着 `w/crlf` 与 `w/lf`，任何按字节比对的判据
+都会在不同机器上得到不同结果。
+
+保险库仓（用户数据所在的独立 git 仓库）：`.enc` 与 `.vault-meta` 的字节被改写即 sha256 不符，
+manifest 逐条比对（`src/vault_file/meta.rs` 的 `verify_manifest`）直接判 `VaultManifestMismatch`；
+两侧字节不同还会让 `.enc` 每次提交都产生假 diff，冲突检测退化成「永远冲突」（同步分析 §3 的判据 B）。
 
 处置口径：
 
-1. 新增仓根 `.gitattributes`，只写三项：
-
-```
-* -text
-*.enc -diff
-.vault-meta -diff
-```
-
-2. 不写 `* text=auto`（那正是要禁的行为）；不写 `binary` 宏（它会连带关掉 diff 之外的属性，语义过宽）。
-3. 不改 `MINIMAL_GITIGNORE`：仓库内的 `.gitignore` 由内核自己写，管的是「本机态不入库」，
+1. 内核仓写 `* text=auto eol=lf`，一行：索引恒 LF、工作树恒 LF，本机 `core.autocrlf` 彻底失效。
+   本仓全是源码、文档与脚本，没有字节敏感文件，`text=auto` 的启发式误判风险为零。
+2. 内核仓**不写** `*.enc -diff` / `.vault-meta -diff`：这两类文件只存在于保险库仓，写在内核仓是永远
+   匹配不到的空规则，还会让人误以为风险已经处置。
+3. 保险库仓的 `.gitattributes`（`* -text`，理由见上）移交格式批：`check_repository_layout` 的白名单
+   只放行 `.vault-meta` / `.gitignore` / `.git` / `entries/` 四个名字，新增文件名即落盘格式变更，
+   与本批「不碰落盘格式」的边界冲突（见 §4）。
+4. 不改 `MINIMAL_GITIGNORE`：仓库内的 `.gitignore` 由内核自己写，管的是「本机态不入库」，
    与「行尾不改写」是两件事，混在一处会让两套判据互相牵连。
 
-验收：新增用例断言仓根 `.gitattributes` 存在且三行各自在场（`* -text` / `*.enc -diff` / `.vault-meta -diff`）。
-另做一次人工复核：`git check-attr -a -- <一个 .enc 路径>` 输出 `text: unset`——不进用例，因为它依赖本机 git
-与已入库文件，属环境相关判据。
+验收：新增用例断言仓根 `.gitattributes` 的内容恰为 `* text=auto eol=lf` 一行——多出任何一行
+（尤其 `* -text`）即口径回退。人工复核两条：`git check-attr -a -- src/lib.rs` 输出 `text: auto` 与
+`eol: lf`；`git ls-files --eol` 全仓 `w/lf`、零 `w/crlf`。两条都依赖本机 git 与已入库文件，不进用例。
 
 ### 3.2 `G13` DEK 明文残留（机密性）
 
@@ -174,6 +174,7 @@ DEK 明文残留在已释放堆上。`Dek` 自身零化，**中转明文没有**
 | `G19` 工具链固定与披露流程 | 同上 | `rust-toolchain.toml` 会改变 CI 与本地编译器的取值口径 | 先定 channel 与 components |
 | `G16` fuzz | 同上 | fuzz 目标不进 `[dependencies]`，需先定目录与崩溃样本回填口径 | 无 |
 | `G7` / `G8` | 不做 | 都动 `.vault-meta` 语义与 `version` 升 3，属格式批，单独一轮 | 格式批次先立 |
+| `N3` 保险库仓的 `.gitattributes` | 移交格式批 | 要写进保险库仓就得让 `check_repository_layout` 的白名单放行新文件名，属落盘格式变更；本批只统一内核仓口径（§3.1） | 格式批次先立 |
 | `crates/vault-platform` 的 unsafe | 不做 | 平台 FFI 的合理豁免 | 无 |
 
 ## 5 验收与门禁
@@ -204,7 +205,7 @@ CI：三平台（`windows-latest` / `ubuntu-latest` / `macos-latest`）全绿。
 
 | 目的 | 命令 |
 | --- | --- |
-| 行尾口径取证 | `git check-attr -a -- <一个 .enc 路径>`、`git ls-files --eol` |
+| 行尾口径取证 | `git check-attr -a -- src/lib.rs`、`git ls-files --eol` |
 | unsafe 面取证 | `rg -n 'unsafe \{|unsafe impl|unsafe fn' src crates --glob '*.rs'` |
 | lint 面取证 | `rg -n 'deny\(unsafe_code\)' src crates` |
 | 判定次序取证 | `rg -n 'check_repository_layout\(\)|read_vault_meta_v2\(\)' src/sync_engine/pull_push.rs` |
@@ -215,18 +216,19 @@ CI：三平台（`windows-latest` / `ubuntu-latest` / `macos-latest`）全绿。
 
 ## 8 清单
 
-- [ ] `N3` 新增仓根 `.gitattributes`（`* -text` / `*.enc -diff` / `.vault-meta -diff`）｜验收：三行在场
-- [ ] `N3` 新增用例 `tests/security_baseline.rs` 断言三行｜验收：`cargo test --all-features` 该用例转绿
-- [ ] `N3` 人工复核 `git check-attr -a` 输出 `text: unset`｜验收：复核结论写进提交说明
-- [ ] `G13` `open_dek` 中转明文改 `Zeroizing`｜验收：评审确认无裸 `Vec<u8>` 中转
-- [ ] `G14` `src/lib.rs` 加 `#![deny(unsafe_code)]`｜验收：静态检查段零告警
-- [ ] `G14` `crates/vault-crypto/src/lib.rs` 加 `#![deny(unsafe_code)]`｜验收：同上
-- [ ] `G14` `types.rs` 唯一 unsafe 加 `#[allow(unsafe_code)]` + 理由注释｜验收：同上
-- [ ] `G14` 新增 unsafe 词元普查用例（集合恰为 1 处豁免）｜验收：该用例转绿
-- [ ] `G20` `.github/workflows/ci.yml` 矩阵加 `macos-latest`｜验收：三平台全绿
-- [ ] `G20` 实测 macOS 是否需要 `OPENSSL_DIR`，结论写回 `docs/CONTRIBUTING.md` §4｜验收：结论行在场
-- [ ] §3.5 `validate_meta_identity` 版本读取提到布局校验之前｜验收：两行次序与本文 §3.5 一致
-- [ ] §3.5 新增「version = 3 + 子目录 → `UnsupportedVaultVersion`」用例｜验收：错误码不是 `RepositoryContainsForbiddenFile`
-- [ ] §3.5 回归「v2 + 禁用文件」「无 meta」两条用例｜验收：错误码分别为 `RepositoryContainsForbiddenFile` / `NotInitialized`
-- [ ] 三份分析文档的状态表追加落点（`G13` / `G14` / `G20` / `N3` / §6）｜验收：状态与落点一致
-- [ ] `CHANGELOG.md` 新增 `0.2.2` 条目（五字段 + 一行理由）｜验收：标题版本号等于 `[workspace.package].version`
+- [x] `N3` 新增仓根 `.gitattributes`（`* text=auto eol=lf`）｜验收：恰一行在场
+- [x] `N3` 新增用例 `tests/security_baseline.rs` 断言恰为一行｜验收：`cargo test --all-features` 该用例转绿
+- [x] `N3` 人工复核 `git check-attr -a -- src/lib.rs` 输出 `text: auto` / `eol: lf`、`git ls-files --eol` 零 `w/crlf`｜验收：复核结论写进提交说明
+- [x] `N3` 保险库仓的 `* -text` 登记为格式批移交项｜验收：§4 移交表有该行
+- [x] `G13` `open_dek` 中转明文改 `Zeroizing`｜验收：评审确认无裸 `Vec<u8>` 中转
+- [x] `G14` `src/lib.rs` 加 `#![deny(unsafe_code)]`｜验收：静态检查段零告警
+- [x] `G14` `crates/vault-crypto/src/lib.rs` 加 `#![deny(unsafe_code)]`｜验收：同上
+- [x] `G14` `types.rs` 唯一 unsafe 加 `#[allow(unsafe_code)]` + 理由注释｜验收：同上
+- [x] `G14` 新增 unsafe 词元普查用例（集合恰为 1 处豁免）｜验收：该用例转绿
+- [x] `G20` `.github/workflows/ci.yml` 矩阵加 `macos-latest`｜验收：三平台全绿
+- [x] `G20` 实测 macOS 是否需要 `OPENSSL_DIR`，结论写回 `docs/CONTRIBUTING.md` §4｜验收：结论行在场
+- [x] §3.5 `validate_meta_identity` 版本读取提到布局校验之前｜验收：两行次序与本文 §3.5 一致
+- [x] §3.5 新增「version = 3 + 子目录 → `UnsupportedVaultVersion`」用例｜验收：错误码不是 `RepositoryContainsForbiddenFile`
+- [x] §3.5 回归「v2 + 禁用文件」「无 meta」两条用例｜验收：错误码分别为 `RepositoryContainsForbiddenFile` / `NotInitialized`
+- [x] 三份分析文档的状态表追加落点（`G13` / `G14` / `G20` / `N3` / §6）｜验收：状态与落点一致
+- [x] `CHANGELOG.md` 新增 `0.2.2` 条目（五字段 + 一行理由）｜验收：标题版本号等于 `[workspace.package].version`
