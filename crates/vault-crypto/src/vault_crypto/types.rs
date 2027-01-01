@@ -105,6 +105,9 @@ impl SecureString {
 
 impl Drop for SecureString {
     fn drop(&mut self) {
+        // 原地改字节是零化的必要条件：`Zeroizing` 只能对自身持有的容器清零，
+        // 而 `String` 的明文在这里才离开作用域，无法换成安全写法而不多留一份拷贝。
+        #[allow(unsafe_code)]
         let bytes = unsafe { self.inner.as_bytes_mut() };
         bytes.zeroize();
     }

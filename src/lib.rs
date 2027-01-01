@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 #![deny(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
 
 // 系统时钟实现：由装配层构造并注入，是全仓唯一取时落点（G7 ⑥ 扫描排除本模块）。
