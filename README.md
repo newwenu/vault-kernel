@@ -3,7 +3,7 @@
 密码库（vault）的领域内核：纯 Rust 库，不含平台库、不读系统目录、不持有界面状态。
 本仓是独立自持的 workspace —— 单独检出即可构建、测试、跑门禁，不依赖产品仓的检出与产物。
 
-- 版本线：`0.2.2`（取值权归本仓，见 [CHANGELOG.md](./CHANGELOG.md)）
+- 版本线：`0.2.3`（取值权归本仓，见 [CHANGELOG.md](./CHANGELOG.md)）
 - 许可：MIT（见 [LICENSE](./LICENSE)）
 
 ## 快速开始
