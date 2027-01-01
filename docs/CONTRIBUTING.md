@@ -45,8 +45,8 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 （已被忽略、不进仓库），填本机的静态三元组安装树根；Linux / macOS 删掉该行即可（系统 OpenSSL
 或 CommonCrypto 已够用）。CI 由 workflow 自行装库并注入同名变量，不依赖这个文件。
 
-单入口 `npm run check`，五段顺序执行、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
-一次运行照亮全部错误面）：
+单入口 `npm run check`，顺序执行各段、逐段汇报，末尾汇总失败段列表（不因首段判红就跳过其余段，
+一次运行照亮全部错误面）。下表是本仓门禁段的唯一清单，其余文档只指路不复述：
 
 | 段 | 命令 | 判什么 |
 | --- | --- | --- |
@@ -55,9 +55,10 @@ build script 直接失败。把本目录的 `.cargo/config.toml.example` 复制�
 | 3 测试 | `cargo test --all-features` | 全量用例（含 `required-features` 门控目标；契约自洽的 `contract_bindings` 在此段执行） |
 | 4 文档边界 | `node scripts/check-docs.mjs` | `docs/**/*.md` 与仓根 `README.md` 里本机绝对路径（盘符路径、`file:` 协议地址）零命中 |
 | 5 依赖自洽 | `node scripts/check-deps.mjs` | 清单里的全部路径引用（依赖条目、目标定义、构建脚本、工作区成员）落在本仓内 |
+| 6 错误静默 | `node scripts/check-silent-errors.mjs` | `src/**` 与 `crates/*/src/**` 生产代码里可失败调用的错误值不被丢弃：丢弃处必须有日志、审计或错误传播，否则须在脚本 `EXEMPTIONS` 登记理由 |
 
-两档入口：`npm run check` 全量五段（本地默认）；`npm run check:gate` 只跑 4–5 段，用于 CI——
-编译类三段在 workflow 里已分步跑过，再跑一遍只是重复编译与重复判据。
+两档入口：`npm run check` 全量（本地默认）；`npm run check:gate` 用 `--skip-build` 跳过编译类段，用于 CI——
+编译类段在 workflow 里已分步跑过，再跑一遍只是重复编译与重复判据。
 
 单段也可直接跑（例如 `node scripts/check-docs.mjs`），用于定位失败段。契约判据没有独立脚本，
 单独核对时直接跑 `cargo test --features test-support --test contract_bindings`（见 [CONTRACT.md](./CONTRACT.md) §4）。

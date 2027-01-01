@@ -18,7 +18,7 @@
 1. **外部不可信输入没有在唯一咽喉点收口**——校验只覆盖了其中一条分支；
 2. **仓库临时文件没有自愈**——一次写入抖动即可让整条保存链路长期失效。
 
-处置结果：11 项全部在 0.2.1 落地，五段门禁全绿，新增 4 条回归用例（见第 8 节）。
+处置结果：11 项全部在 0.2.1 落地，门禁全绿，新增 4 条回归用例（见第 8 节）。
 
 ## 2 高优先级
 
@@ -144,7 +144,7 @@ rusqlite 不支持给 `VACUUM INTO` 传参数，路径含单引号（如用户�
 
 | 批次 | 范围 | 验收 |
 | --- | --- | --- |
-| 1 | 2.1 + 2.3（同一修法：`entry_file_path` 与 `decode_entry_content` 收口 id 校验） | 三条越界/畸形用例转绿，`npm run check` 五段全绿 |
+| 1 | 2.1 + 2.3（同一修法：`entry_file_path` 与 `decode_entry_content` 收口 id 校验） | 三条越界/畸形用例转绿，`npm run check` 全绿 |
 | 2 | 2.2（tmp 自愈） | 预置 tmp 用例转绿 |
 | 3 | 3.1（durable_write） | 落盘用例（目录同步部分按平台门控） |
 | 4 | 3.2 与第 4 节 | 无新增用例，靠既有门禁回归 |
@@ -188,4 +188,4 @@ rusqlite 不支持给 `VACUUM INTO` 传参数，路径含单引号（如用户�
 | `check_repository_layout_self_heals_stale_temp_files` | 根与 `entries/` 下的残留 `.tmp` 被清掉且校验通过 |
 | `read_vault_meta_v2_rejects_unsafe_manifest_entry_id` | manifest 内越界 id 判为 `VaultCorrupted` |
 
-门禁：`npm run check` 五段全绿（fmt / clippy / 测试 / 文档边界 / 依赖自洽）。
+门禁：`npm run check` 全绿（fmt / clippy / 测试 / 文档边界 / 依赖自洽）。

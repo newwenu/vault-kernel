@@ -58,7 +58,7 @@ jobs:
       - name: 测试
         run: cargo test --all-features
 
-      # 编译类三段已在上面的独立步骤里跑过；这里只跑不重复编译的两段
-      # （文档边界 / 依赖自洽），避免同一判据跑两遍。
+      # 编译类段已在上面的独立步骤里跑过；这里用 `--skip-build` 只跑不重复编译的段，
+      # 避免同一判据跑两遍。段的清单见 docs/CONTRIBUTING.md §4，此处不列举。
       - name: 目录内门禁
         run: npm run check:gate

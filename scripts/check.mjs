@@ -1,15 +1,11 @@
 #!/usr/bin/env node
-// 单入口门禁（规格 §6.1 / docs/CONTRIBUTING.md §4）：五段顺序执行，逐段汇报，末尾汇总。
-//
-//   1 格式      cargo fmt --all -- --check
-//   2 静态检查  cargo clippy --all-targets --all-features -- -D warnings
-//   3 测试      cargo test --all-features（含契约自洽的 contract_bindings）
-//   4 文档边界  node scripts/check-docs.mjs
-//   5 依赖自洽  node scripts/check-deps.mjs
+// 单入口门禁（规格 §6.1）：按 `segments()` 的次序逐段执行，逐段汇报，末尾汇总。
+// 段的清单与判据只在 docs/CONTRIBUTING.md §4 维护，本文件不复制一份：
+// 加段改 `segments()` 与那张表两处即可，注释不随段数变动。
 //
 // 用法:
-//   node scripts/check.mjs                  五段全跑（本地默认）
-//   node scripts/check.mjs --skip-build     跳过 1–3 段（CI 已分步跑过编译类门禁时用）
+//   node scripts/check.mjs                  全部门禁段（本地默认）
+//   node scripts/check.mjs --skip-build     跳过编译类段（CI 已分步跑过时用）
 // 退出码 0 全绿 / 1 有段判红。
 
 import { spawnSync } from "node:child_process";
@@ -45,6 +41,7 @@ function segments() {
     cargo(["test", "--all-features"]),
     node("文档边界", "check-docs.mjs"),
     node("依赖自洽", "check-deps.mjs"),
+    node("错误静默", "check-silent-errors.mjs"),
   ];
 }
 

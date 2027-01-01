@@ -20,24 +20,16 @@
 ```powershell
 cargo build --all-features     # 构建
 cargo test  --all-features     # 全量用例
-npm run check                  # 五段门禁（本地单入口）
+npm run check                  # 门禁（本地单入口）
 ```
 
 ## 门禁
 
-单入口 `npm run check` 顺序跑五段，逐段汇报、末尾汇总失败段（不因首段判红就跳过其余段）：
+单入口 `npm run check` 顺序执行各段，逐段汇报、末尾汇总失败段（不因首段判红就跳过其余段）。
+`npm run check:gate` 用 `--skip-build` 跳过编译类段，供 CI 在分步跑过编译类判据时使用；
+单段也可直接跑，用于定位失败段。
 
-| 段 | 命令 | 判什么 |
-| --- | --- | --- |
-| 1 格式 | `cargo fmt --all -- --check` | 格式零差异 |
-| 2 静态检查 | `cargo clippy --all-targets --all-features -- -D warnings` | 零告警 |
-| 3 测试 | `cargo test --all-features` | 全量用例（含契约自洽的 `contract_bindings`） |
-| 4 文档边界 | `node scripts/check-docs.mjs` | 文档内本机绝对路径（盘符路径、`file:` 协议地址）零命中 |
-| 5 依赖自洽 | `node scripts/check-deps.mjs` | 清单里的全部路径引用落在本仓内 |
-
-两档入口：`npm run check` 全量五段（本地默认）；`npm run check:gate` 只跑 4–5 段，
-供 CI 在编译类三段已分步跑过时使用。单段也可直接跑，用于定位失败段。
-判据细节见 [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) §4。
+段的清单与判据只在 [docs/CONTRIBUTING.md](./docs/CONTRIBUTING.md) §4 维护，此处不复述。
 
 ## 目录结构
 
