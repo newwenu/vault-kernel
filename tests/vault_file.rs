@@ -1,17 +1,22 @@
 mod sync_common;
 
 use std::fs;
+use std::path::Path;
 
+use assistant_vault::test_support::doubles::InMemoryRemote;
 use assistant_vault::test_support::reexports::{
-    canonical_meta_bytes, EntryFileV2, KdfParams, ManifestEntry, VaultFileManager, VaultManifest,
-    VaultMetaFileV2, VaultSlot,
+    canonical_meta_bytes, EntryFileV2, KdfParams, ManifestEntry, SyncEngine, VaultFileManager,
+    VaultManifest, VaultMetaFileV2, VaultSlot,
 };
 use assistant_vault::test_support::scope::TestScope;
+use assistant_vault::types::sync::{SyncConfig, SyncError};
 use assistant_vault_crypto::error::VaultError;
 use assistant_vault_crypto::vault_crypto::types::{CipherAlgorithm, MetaKey};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
-use sync_common::{dek, entry_snapshot as snapshot, other_dek, vault_manager as manager};
+use sync_common::{
+    dek, entry_snapshot as snapshot, open_db, other_dek, temp_db_path, vault_manager as manager,
+};
 
 #[test]
 fn export_import_roundtrip_preserves_all_fields() {
@@ -614,6 +619,85 @@ fn compute_manifest_lists_entries_sorted_by_id() {
         assert_eq!(B64.decode(&entry.sha256).unwrap().len(), 32);
         assert_eq!(entry.dek_version, 2);
     }
+}
+
+/// 拉取路径的引擎：仓库目录与 `open_db` 铺开的目录同源，git 侧用内存远端（已设 upstream）。
+fn pull_engine(dir: &Path) -> SyncEngine {
+    SyncEngine::new(
+        dir.join("vault"),
+        SyncConfig::default(),
+        Box::new(|| CipherAlgorithm::Aes256Gcm),
+        Box::new(InMemoryRemote::with_upstream("origin")),
+    )
+}
+
+fn repo_dir_of(path: &Path) -> std::path::PathBuf {
+    path.parent().unwrap().join("vault")
+}
+
+fn rewrite_meta_version(repo_dir: &Path, version: u64) {
+    let raw = fs::read_to_string(repo_dir.join(".vault-meta")).unwrap();
+    let mut value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    value["version"] = serde_json::json!(version);
+    fs::write(
+        repo_dir.join(".vault-meta"),
+        serde_json::to_vec_pretty(&value).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn pull_reports_unsupported_version_before_forbidden_layout() {
+    let path = temp_db_path();
+    let db = open_db(&path);
+    let repo_dir = repo_dir_of(&path);
+    let engine = pull_engine(path.parent().unwrap());
+
+    rewrite_meta_version(&repo_dir, 3);
+    // 新版本仓库会带旧内核不认识的子目录：布局校验若先跑，只会误报「仓库含禁用文件」。
+    fs::create_dir_all(repo_dir.join("entries").join("abc123")).unwrap();
+
+    let err = engine.pull(&db).unwrap_err();
+    assert!(
+        matches!(err, SyncError::UnsupportedVaultVersion),
+        "版本过新的仓库必须先报版本而非布局，实际：{:?}",
+        err
+    );
+}
+
+#[test]
+fn pull_reports_forbidden_file_for_v2_repository() {
+    let path = temp_db_path();
+    let db = open_db(&path);
+    let repo_dir = repo_dir_of(&path);
+    let engine = pull_engine(path.parent().unwrap());
+
+    fs::write(repo_dir.join("security.db"), b"plaintext-db").unwrap();
+
+    let err = engine.pull(&db).unwrap_err();
+    assert!(
+        matches!(err, SyncError::RepositoryContainsForbiddenFile(_)),
+        "v2 仓库的布局判据不得因次序反转而失效，实际：{:?}",
+        err
+    );
+}
+
+#[test]
+fn pull_reports_not_initialized_when_meta_is_absent() {
+    let path = temp_db_path();
+    let db = open_db(&path);
+    let repo_dir = repo_dir_of(&path);
+    let engine = pull_engine(path.parent().unwrap());
+
+    fs::remove_file(repo_dir.join(".vault-meta")).unwrap();
+    fs::write(repo_dir.join("notes.txt"), b"leak").unwrap();
+
+    let err = engine.pull(&db).unwrap_err();
+    assert!(
+        matches!(err, SyncError::NotInitialized),
+        "无 .vault-meta 的远端应先报未初始化，实际：{:?}",
+        err
+    );
 }
 
 #[test]

@@ -150,12 +150,15 @@ impl SyncEngine {
         &self,
         security_db: &SecurityDbState,
     ) -> Result<VaultMetaFileV2, SyncError> {
-        self.vault_file.check_repository_layout()?;
-
+        // 版本判定必须前于布局校验：新版本仓库会带旧内核不认识的目录，
+        // 若先查布局，旧内核拉取时只会撞上「仓库含禁用文件」，永远走不到版本判定，
+        // 用户把「版本太旧」读成「仓库坏了」。次序反转后 v3 仓库一律报 `UnsupportedVaultVersion`。
         let remote = self
             .vault_file
             .read_vault_meta_v2()
             .map_err(map_meta_error)?;
+
+        self.vault_file.check_repository_layout()?;
 
         let local_vault_id = security_db
             .vault_id()
