@@ -6,6 +6,9 @@ pub use assistant_vault_crypto::error::VaultError;
 
 pub use crate::shared::*;
 
+pub(crate) mod blob;
+pub use blob::{BlobCustomField, EntryBlobV2, TotpBlob};
+
 pub mod sync;
 
 /// Unix **毫秒**时间戳别名。wire 上为 JSON number，最大可精确表示值为 2^53-1。
@@ -37,7 +40,7 @@ pub struct VaultEntrySnapshot {
 pub struct PlainEntry {
     pub id: String,
     pub category: String,
-    pub blob: crate::vault_file::types::EntryBlobV2,
+    pub blob: EntryBlobV2,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
